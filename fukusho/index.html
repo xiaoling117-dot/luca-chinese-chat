@@ -395,7 +395,7 @@ async function repeat(){
   var miss=[0,0,0];dark.forEach(function(i){miss[i<7?0:i<16?1:2]++;});var f=miss.indexOf(Math.max.apply(null,miss));
   if(!await lu(heard?'miss_heard':['miss_a','miss_b','miss_c'][f]))return;
   await wait(250);if(t!==turn)return;
-  var fl=document.querySelectorAll('.floor')[f];fl.classList.add('now');await play(PARTS[f]);fl.classList.remove('now');if(t===turn)ready(tip?heard+tip:heard?heard+'段を押すと、もう一度聴ける。':'');
+  var fl=document.querySelectorAll('.floor')[f];fl.classList.add('now');await play(PARTS[f]);fl.classList.remove('now');if(t===turn)ready(heard||tip?heard+tip+'段を押すと、もう一度聴ける。':'');
 }
 async function finishLine(name){
   phase='rain';keepToday();try{localStorage.removeItem(HALF);}catch(e){}peek(true);room.classList.add('warm');$('subs').hidden=true;mic.disabled=true;
