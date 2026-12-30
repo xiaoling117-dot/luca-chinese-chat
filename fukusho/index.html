@@ -19,7 +19,7 @@
   [lang|=zh]{font-family:var(--zh)}
   .room{scrollbar-width:none;position:relative;width:100%;max-width:430px;height:100vh;height:100dvh;max-height:900px;overflow:hidden auto;display:flex;flex-direction:column;
     padding:0 16px calc(14px + env(safe-area-inset-bottom));
-    background:linear-gradient(180deg,rgba(11,9,32,.15),rgba(11,9,32,.72) 46%,var(--night) 74%),url("../assets/images/bg.jpg") center top/cover var(--night)}
+    background:linear-gradient(180deg,rgba(11,9,32,.15),rgba(11,9,32,.72) 46%,var(--night) 74%),url("bg.jpg") center top/cover var(--night)}
   @media(min-width:460px) and (min-height:700px){.room{height:94dvh;border-radius:26px}}
   .lu{position:relative;flex:none;height:clamp(150px,34dvh,320px);margin:0 -16px}
   .lu img{position:absolute;left:50%;top:0;height:116%;aspect-ratio:1;transform:translateX(-50%);object-fit:cover;transition:opacity .9s ease;
@@ -173,7 +173,7 @@ async function lu(name){
 }
 function ready(text){
   phase='say';mic.disabled=!Recognition;mic.textContent=lit.some(Boolean)?'灯っていないところを言う':'まねて言う';
-  setState(text||(Recognition?(lit.some(Boolean)?'最初から言っても、暗い窓だけ言ってもいい。':'段を押すと、その句だけ聴ける。'):'このブラウザは声を聞き取れません。Chrome か Edge で開いてください。'),!Recognition);
+  setState(text||(Recognition?(lit.some(Boolean)?'暗い窓のある段を、まるごと言うと聞き取りやすい。':'段を押すと、その句だけ聴ける。'):'このブラウザは声を聞き取れません。Chrome か Edge で開いてください。'),!Recognition);
 }
 async function model(name){
   hush();var t=++turn;phase='say';mic.disabled=!Recognition;setState(name==='main_slow'?'ゆっくり言っている':'聴いて');
@@ -193,34 +193,48 @@ function sylls(text){
 function match(text){
   var h=sylls(text),T=Array.from(TARGET),n=T.length,m=h.length,i,j,L=[];
   function same(i,j){return h[j].c===T[i]||(h[j].p&&h[j].p===TARGET_PY[i]);}
-  for(i=n;i>=0;i--){L[i]=[];for(j=m;j>=0;j--)L[i][j]=(i===n||j===m)?0:same(i,j)?L[i+1][j+1]+1+(i+1<n&&j+1<m&&same(i+1,j+1)?.01:0):Math.max(L[i+1][j],L[i][j+1]);}
+  for(i=n;i>=0;i--){L[i]=[];for(j=m;j>=0;j--)L[i][j]=(i===n||j===m)?0:same(i,j)?L[i+1][j+1]+1+(lit[i]?0:.2)+(i+1<n&&j+1<m&&same(i+1,j+1)?.01:0):Math.max(L[i+1][j],L[i][j+1]);}
   var hit=T.map(function(){return false;});i=0;j=0;
   while(i<n&&j<m){if(same(i,j)&&L[i][j]>=L[i+1][j]&&L[i][j]>=L[i][j+1]){hit[i]=true;i++;j++;}else if(L[i+1][j]>=L[i][j+1])i++;else j++;}
-  /* 一字だけのまぐれ当たりは数えない（となりが灯っている時は数える） */
+  /* 同じ字が二か所にある時は、まだ暗いほうに当てる（上の .2）。一字だけのまぐれ当たりは数えない（となりが灯っている時は数える） */
   return hit.map(function(x,k){return x&&!!(hit[k-1]||hit[k+1]||lit[k-1]||lit[k+1]);});
 }
 function count(a){return a.filter(Boolean).length;}
-function listen(onText){
+/* onLive＝マイクが本当に開いた時に呼ぶ。途中で聞き取りが切れても（iPhone は間が空くと自分で終わる）、続きを聞き直してつなぐ */
+var QUIET=3200;
+function listen(onText,onLive){
   return new Promise(function(done){
-    var r=new Recognition(),text='',best='',timer=null,limit=null,over=false,why='';
-    r.lang='zh-CN';r.interimResults=true;r.continuous=true;r.maxAlternatives=3;
-    var me=ear={stop:function(){clearTimeout(timer);try{r.stop();}catch(e){finish();}setTimeout(finish,2500);},
-      drop:function(){why='dropped';try{r.abort();}catch(e){}try{r.stop();}catch(e){}finish();}};
-    function finish(){if(over)return;over=true;clearTimeout(timer);clearTimeout(limit);if(ear===me)ear=null;closeMic().then(function(){done({text:best||text,why:why});});}
-    r.onresult=function(ev){
-      var a='',b='';
-      for(var i=0;i<ev.results.length;i++){var R=ev.results[i],pick=R[0].transcript,top=-1;
-        for(var k=0;k<R.length;k++){var s=onText?count(match(R[k].transcript)):0;if(s>top){top=s;pick=R[k].transcript;}}
-        a+=R[0].transcript;b+=pick;}
-      text=a;best=b;clearTimeout(timer);
-      var full=false;if(onText)full=onText(best);
-      timer=setTimeout(me.stop,full?500:2200);
-    };
-    r.onerror=function(ev){if(ev.error!=='no-speech'&&ev.error!=='aborted')why=ev.error;};
-    r.onend=finish;
-    limit=setTimeout(me.stop,16000);
-    openMic();
-    try{r.start();}catch(e){why='start';finish();}
+    var r=null,running=false,base='',text='',timer=null,limit=null,over=false,why='',stopping=false,again=0,t0=Date.now(),live=false;
+    var me=ear={stop:function(){stopping=true;clearTimeout(timer);if(!running){finish();return;}try{r.stop();}catch(e){finish();}setTimeout(function(){if(over)return;try{r.abort();}catch(e){}finish();},2500);},
+      drop:function(){why='dropped';stopping=true;try{r.abort();}catch(e){}try{r.stop();}catch(e){}finish();}};
+    function finish(){if(over)return;over=true;clearTimeout(timer);clearTimeout(limit);clearTimeout(slowLive);if(ear===me)ear=null;closeMic().then(function(){done({text:text,why:why});});}
+    function goLive(){if(live||over)return;live=true;if(onLive)onLive();}
+    var slowLive=setTimeout(goLive,1500);
+    function begin(){
+      r=new Recognition();r.lang='zh-CN';r.interimResults=true;r.continuous=true;r.maxAlternatives=3;running=true;
+      note('開く'+(again?'（つなぎ直し'+again+'）':''));
+      r.onaudiostart=function(){note('マイク開いた');goLive();};
+      r.onresult=function(ev){
+        if(over)return;goLive();
+        var b=base;
+        for(var i=0;i<ev.results.length;i++){var R=ev.results[i],pick=R[0].transcript,top=-1;
+          for(var k=0;k<R.length;k++){var s=onText?count(match(b+R[k].transcript)):0;if(s>top){top=s;pick=R[k].transcript;}}
+          b+=pick;}
+        text=b;note('聞こえた：'+text);clearTimeout(timer);
+        var full=onText?onText(text):false;
+        timer=setTimeout(me.stop,full?500:QUIET);
+      };
+      r.onerror=function(ev){note('エラー '+ev.error);if(ev.error!=='no-speech'&&ev.error!=='aborted')why=ev.error;};
+      r.onend=function(){
+        running=false;note('閉じた');if(over)return;
+        var gone=Date.now()-t0;
+        if(stopping||why||again>=6||gone>(text?14000:9000)){finish();return;}
+        base=text;again++;setTimeout(function(){if(over)return;if(stopping){finish();return;}begin();},200+again*150);
+      };
+      try{r.start();}catch(e){running=false;why='start';finish();}
+    }
+    limit=setTimeout(me.stop,20000);
+    openMic();begin();
   });
 }
 /* 自分の声を手元に残す（このページを閉じると消える）。同時に使えない端末では、残さずに進む */
@@ -244,13 +258,16 @@ function closeMic(){
   });
 }
 var last=null;
+var NOTE=/[?&]log/.test(location.search)?document.body.appendChild(document.createElement('pre')):null,noteAt=Date.now();
+if(NOTE)NOTE.style.cssText='position:fixed;left:0;right:0;bottom:0;max-height:34vh;overflow:auto;margin:0;padding:6px 8px;background:rgba(0,0,0,.82);color:#9fe6b0;font-size:10px;line-height:1.35;white-space:pre-wrap;z-index:9;pointer-events:none';
+function note(x){if(NOTE){NOTE.textContent+=((Date.now()-noteAt)/1000).toFixed(1)+' '+x+'\n';NOTE.scrollTop=NOTE.scrollHeight;}}
 var TROUBLE={'not-allowed':'マイクが許可されていません。アドレス欄の左の印から、マイクを許可してください。','service-not-allowed':'このブラウザでは声の聞き取りが使えません。Chrome で開いてください。',
   'network':'聞き取りの通信がつながりませんでした。もう一度押してください。','audio-capture':'マイクが見つかりません。つなぎ直してから、もう一度押してください。'};
 async function record(onText){
   hush();labels();turn++;var t=turn;last=null;
-  mic.classList.add('rec');mic.textContent='言い終わった';mic.disabled=false;setState('聞いている。言い終わって少し待つと、自動で止まる。');
+  mic.classList.add('rec');mic.textContent='言い終わった';mic.disabled=false;setState('マイクを開いている……');
   $('lineZh').textContent='';$('lineJa').textContent='';$('subs').classList.add('ghost');
-  var r=await listen(onText);
+  var r=await listen(onText,function(){if(t===turn&&ear)setState('聞いている。言い終わって少し待つと、自動で止まる。');});
   if(r.why!=='dropped'){mic.classList.remove('rec');$('subs').classList.remove('ghost');$('subs').hidden=phase!=='rec';}
   return t===turn&&r.why!=='dropped'?r:null;
 }

@@ -1142,6 +1142,29 @@ function speak(text){
     }catch(e){ return false; }
   });
 }
+/* お手本：陸の録音があれば録音、なければ端末の合成音声。鳴り終わったら resolve する */
+function playModelVoice(zh){
+  var filename=luAudioManifest[zh];
+  function synth(){
+    return speak(zh).then(function(started){
+      if(!started) showSpeechFallback();
+      return new Promise(function(done){ setTimeout(done,900); });
+    });
+  }
+  if(!filename) return synth();
+  stopLuAudio();
+  stopLuSpeech();
+  return new Promise(function(done){
+    var a=luCurrentAudio=new Audio('assets/audio/'+filename);
+    a.addEventListener('ended',function(){ if(luCurrentAudio===a) luCurrentAudio=null; done(); });
+    a.addEventListener('pause',function(){ done(); });
+    a.play().catch(function(){
+      if(luCurrentAudio!==a){ done(); return; }
+      luCurrentAudio=null;
+      synth().then(done);
+    });
+  });
+}
 function normalizeChinese(text){
   return String(text||'').toLowerCase().replace(/[\s.,!?，。！？、；;：:'"“”‘’…—\-（）()]/g,'');
 }
@@ -1201,9 +1224,9 @@ function showPronunciationFailure(message,targetZh,button,resultEl,diffEl){
   listen.addEventListener('click',function(e){
     e.stopPropagation();
     setPracticeState(button,'playing','お手本再生中…',resultEl);
-    speak(targetZh).then(function(started){
-      if(!started) showSpeechFallback();
-      setTimeout(function(){ setPracticeState(button,'idle','お手本を聞いて、次へ進めます',resultEl); },900);
+    playModelVoice(targetZh).then(function(){
+      if(button._recognition) return;
+      setPracticeState(button,'idle','お手本を聞いて、次へ進めます',resultEl);
     });
   });
   resultEl.appendChild(listen);
@@ -1286,9 +1309,8 @@ function makePracticeRow(targetZh){
       e.stopPropagation();
       row.dataset.state='playing';
       listen.textContent='お手本再生中…';
-      speak(targetZh).then(function(started){
-        if(!started) showSpeechFallback();
-        setTimeout(function(){ row.dataset.state='idle'; listen.textContent='▶ お手本を聞く'; },900);
+      playModelVoice(targetZh).then(function(){
+        row.dataset.state='idle'; listen.textContent='▶ お手本を聞く';
       });
     });
     var next=document.createElement('button'); next.type='button'; next.textContent='次へ';
