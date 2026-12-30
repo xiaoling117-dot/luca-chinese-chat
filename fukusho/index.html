@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>となりで、一言（復唱の試作）｜陸</title>
+<link rel="icon" type="image/svg+xml" href="../assets/images/favicon.svg">
+<style>
+  :root{--night:#0b0920;--off:#1d1839;--edge:#3b3468;--lit:#ffd79a;--lit-ink:#33200a;--voice:#b9a7ff;--text:#efeaff;--sub:#aaa1cf;
+    --zh:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC",sans-serif;
+    --ja:"Hiragino Sans","Yu Gothic UI","Yu Gothic","Noto Sans JP",sans-serif}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0}
+  body{background:#05040f;color:var(--text);font-family:var(--ja);display:flex;justify-content:center;align-items:center}
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+  button:focus-visible{outline:2px solid var(--lit);outline-offset:3px}
+  [hidden]{display:none!important}
+  [lang|=zh]{font-family:var(--zh)}
+  .room{scrollbar-width:none;position:relative;width:100%;max-width:430px;height:100vh;height:100dvh;max-height:900px;overflow:hidden auto;display:flex;flex-direction:column;
+    padding:0 16px calc(14px + env(safe-area-inset-bottom));
+    background:linear-gradient(180deg,rgba(11,9,32,.15),rgba(11,9,32,.72) 46%,var(--night) 74%),url("../assets/images/bg.jpg") center top/cover var(--night)}
+  @media(min-width:460px) and (min-height:700px){.room{height:94dvh;border-radius:26px}}
+  .lu{position:relative;flex:none;height:clamp(150px,34dvh,320px);margin:0 -16px}
+  .lu img{position:absolute;left:50%;top:0;height:116%;aspect-ratio:1;transform:translateX(-50%);object-fit:cover;transition:opacity .9s ease;
+    -webkit-mask-image:radial-gradient(ellipse 50% 52% at 50% 44%,#000 60%,transparent 100%);mask-image:radial-gradient(ellipse 50% 52% at 50% 44%,#000 60%,transparent 100%)}
+  .lu .soft{opacity:0}.warm .lu .soft{opacity:1}.warm .lu .plain{opacity:0}
+  .line{position:relative;min-height:62px;text-shadow:0 1px 10px #0b0920,0 0 4px #0b0920;text-align:center;display:flex;flex-direction:column;justify-content:center;gap:3px}
+  .line-zh{font-size:19px;line-height:1.45;letter-spacing:.03em}
+  .line-ja{font-size:12.5px;line-height:1.5;color:var(--sub)}
+  .speaking .line-zh{color:var(--voice);animation:breath 1.5s ease-in-out infinite}
+  @keyframes breath{50%{opacity:.35}}
+  /* ことばの窓：一段が一句、一字が一つの窓 */
+  .tower{display:flex;flex-direction:column;gap:7px;margin-top:8px}
+  .floor{display:flex;gap:4px;width:100%;padding:3px;border-radius:9px;text-align:left}
+  .floor:hover{background:rgba(185,167,255,.08)}
+  .floor.now{background:rgba(185,167,255,.16)}
+  .win{flex:0 0 calc((100% - 32px)/9);height:37px;border-radius:4px;background:var(--off);border:1px solid var(--edge);display:grid;place-items:center;
+    font-size:19px;font-weight:600;color:transparent;transition:background .45s,color .3s,box-shadow .6s,border-color .45s}
+  .show .win{color:#6f66a3}
+  .win.maybe{background:#6b5638;border-color:#a98851;color:#ffe9c8}
+  .win.on{background:var(--lit);border-color:#ffe8c4;color:var(--lit-ink);box-shadow:0 0 14px rgba(255,205,130,.42)}
+  .state{min-height:36px;margin:9px 0 8px;text-align:center;font-size:13px;line-height:1.45;color:var(--sub);display:grid;place-items:center}
+  .state.alert{color:#ffc49a}
+  .main{position:relative;width:100%;min-height:56px;border-radius:28px;background:#5f4fb8;font-size:17px;font-weight:700;letter-spacing:.04em}
+  .main:hover{background:#6a59c6}
+  .main.rec{background:#a83b63;box-shadow:0 0 0 calc(2px + var(--level,0)*16px) rgba(255,141,181,.3);transition:box-shadow .08s linear}
+  .main:disabled{opacity:.45;cursor:default}
+  .subs.ghost{visibility:hidden}
+  .subs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .subs button,.pair button,.wide{min-height:44px;border-radius:12px;border:1px solid var(--edge);background:rgba(29,24,57,.75);font-size:13.5px}
+  .subs button:hover,.pair button:hover,.wide:hover{border-color:var(--voice)}
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+  .pair button{min-height:58px;font-size:18px;line-height:1.3}.pair small{display:block;font-size:11.5px;color:var(--sub);font-family:var(--ja)}
+  .leave{align-self:center;margin-top:8px;min-height:36px;padding:0 14px;font-size:12.5px;color:var(--sub)}
+  .leave:hover{color:var(--text)}
+  .note{margin-top:12px;font-size:13.5px;line-height:1.7}
+  .note .zh{font-size:17px;line-height:1.6}.note .py{color:var(--voice);font-size:13px}.note .ja{color:var(--text)}.note .use{color:var(--sub);margin-top:4px}
+  .wide{width:100%;margin-top:10px}
+  .month{margin-top:14px}.month p{margin:0 0 6px;font-size:12px;color:var(--sub)}
+  .days{display:grid;grid-template-columns:repeat(16,1fr);gap:3px}
+  .day{height:12px;border-radius:2px;background:var(--off);border:1px solid var(--edge)}.day.on{background:var(--lit);border-color:#ffe8c4;box-shadow:0 0 7px rgba(255,205,130,.5)}
+  .entry{margin:auto 0 18px;text-align:center}.entry p{margin:0 0 14px;font-size:13.5px;line-height:1.75;color:var(--sub)}
+  .entry h1{margin:0 0 6px;font-size:22px;letter-spacing:.06em}
+  @media(max-height:640px){.lu{height:26dvh}.line{min-height:52px}.win{height:32px}}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main class="room" id="room">
+  <div class="lu" role="img" aria-label="陸"><img class="plain" src="../assets/images/luca-face-default.png" alt=""><img class="soft" src="../assets/images/luca-face-4.png" alt=""></div>
+
+  <section class="entry" id="entry">
+    <h1>となりで、一言</h1>
+    <p>陸が言ったことを、まねて言う。<br>言えた字の窓に、灯りがつく。</p>
+    <button class="main" id="sit">となりに座る</button>
+  </section>
+
+  <section id="talk" hidden>
+    <div class="line" aria-live="polite"><div class="line-zh" id="lineZh" lang="zh-CN"></div><div class="line-ja" id="lineJa"></div></div>
+    <div class="tower" id="tower"></div>
+    <div class="state" id="state" role="status"></div>
+    <div class="pair" id="pair" hidden>
+      <button id="yes" lang="zh-CN">嗯，在下。<small>うん、降ってる</small></button>
+      <button id="no" lang="zh-CN">没下。<small>降ってない</small></button>
+    </div>
+    <button class="main" id="mic">まねて言う</button>
+    <div class="subs" id="subs">
+      <button id="again">もう一度聴く</button><button id="slow">ゆっくり聴く</button><button id="peek" aria-pressed="false">字を見る</button>
+    </div>
+  </section>
+
+  <section id="after" hidden>
+    <div class="note"><div class="zh" lang="zh-CN" id="fullZh"></div><div class="py" id="fullPy"></div><div class="ja" id="fullJa"></div>
+      <div class="use"><span lang="zh-CN">本来…，结果…，反而…</span>　するはずが、〜したら、かえって</div></div>
+    <button class="wide" id="compare" hidden>陸と自分の声を、続けて聴く</button>
+    <button class="wide" id="redo">もう一度、最初から言う</button>
+    <div class="month"><p id="monthText"></p><div class="days" id="days"></div></div>
+  </section>
+  <button class="leave" id="leave" hidden>今日はここまで</button>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.min.js"></script>
+<script>
+(function(){
+'use strict';
+var FLOORS=['本来想早点睡的','结果听着外面的雨声','反而越来越清醒了'], PARTS=['part_a','part_b','part_c'];
+var TARGET=FLOORS.join('');
+var FULL={zh:'本来想早点睡的，结果听着外面的雨声，反而越来越清醒了。',py:'běnlái xiǎng zǎodiǎn shuì de, jiéguǒ tīngzhe wàimian de yǔshēng, fǎn’ér yuèláiyuè qīngxǐng le.',
+  ja:'早く寝るつもりだったのに、外の雨の音を聴いていたら、かえって目が冴えてきた。'};
+var TARGET_PY='ben lai xiang zao dian shui de jie guo ting zhe wai mian de yu sheng fan er yue lai yue qing xing le'.split(' ');
+var SAY={
+  open_night:['还没睡？……那就一句。跟我说。','まだ起きてたのか。……じゃあ、一言だけ。俺のあとについて。'],
+  open_morning:['这么早。……我还没睡呢。来，一句。','早いな。……俺は、まだ寝てない。ほら、一言。'],
+  open_day:['有空了？……那就一句，跟我说。','手が空いたか。……じゃあ一言だけ、俺のあとについて。'],
+  open_again:['又来了。……行，再来一遍。','また来たのか。……いいよ、もう一回な。'],
+  ok_once:['……一遍就说对了啊。','……一回で、言えたんだな。'],
+  ok_all:['嗯，一个字都没漏。','ん。一文字も落としてない。'],
+  ok_sense:['行，我听懂了。','よし。ちゃんと伝わった。'],
+  miss_a:['开头漏了一点。再听一遍。','最初が少し抜けた。もう一度聴いて。'],
+  miss_b:['中间漏了一点。再听一遍。','真ん中が少し抜けた。もう一度聴いて。'],
+  miss_c:['后面漏了一点。再听一遍。','後ろが少し抜けた。もう一度聴いて。'],
+  miss_many:['不急。我慢点说。','急がなくていい。ゆっくり言うから。'],
+  no_voice:['没听见。……靠近一点。','聞こえなかった。……もう少し、こっち。'],
+  ask_rain:['你那边，也在下雨吗？','そっちも、雨、降ってるか？'],
+  rain_yes:['那就一起听吧。','じゃあ、一緒に聴こう。'],
+  rain_no:['那我这边的，分你一半。','なら、俺のほうの雨を、半分やる。'],
+  bye:['明天再来。……就一句。','明日も来い。……一言だけでいい。'],
+  leave:['要走？……行。来了就行。','行くのか。……うん。来てくれただけでいい。']
+};
+var $=function(id){return document.getElementById(id);}, room=$('room'), mic=$('mic');
+var Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+var lit=[],tries=0,phase='entry',turn=0,sound=null,ear=null,myVoice=null;
+
+/* 記録（公開中のアプリの保存とは別の名前） */
+var KEY='lu_fukusho_shisaku', log; try{log=JSON.parse(localStorage.getItem(KEY))||{};}catch(e){log={};}
+function today(){return new Date().toLocaleDateString('sv-SE');}
+function keepToday(){log[today()]=(log[today()]||0)+1;try{localStorage.setItem(KEY,JSON.stringify(log));}catch(e){}}
+
+/* 窓 */
+var wins=[];
+FLOORS.forEach(function(words,f){
+  var b=document.createElement('button');b.className='floor';b.setAttribute('aria-label',(f+1)+'段目だけ聴く');
+  Array.from(words).forEach(function(c){var w=document.createElement('span');w.className='win';w.lang='zh-CN';w.textContent=c;w.setAttribute('aria-hidden','true');b.appendChild(w);wins.push(w);});
+  b.addEventListener('click',function(){if(phase!=='say'&&phase!=='after')return;hush();var t=++turn;b.classList.add('now');play(PARTS[f]).then(function(){b.classList.remove('now');if(t===turn&&phase==='say')ready();});});
+  $('tower').appendChild(b);
+});
+function paint(maybe){wins.forEach(function(w,i){w.classList.toggle('on',!!lit[i]);w.classList.toggle('maybe',!lit[i]&&!!(maybe&&maybe[i]));});}
+function peek(on){$('tower').classList.toggle('show',on);$('peek').setAttribute('aria-pressed',on);$('peek').textContent=on?'字を隠す':'字を見る';}
+
+/* 音 */
+/* 陸の声は一つのプレーヤーを使い回す。iPhone は、最初に押した時に鳴らしたプレーヤーでないと、あとから自動で鳴らせないため */
+var voice=new Audio(),urls={};
+function fetchClip(name){fetch('audio/'+name+'.mp3').then(function(r){if(r.ok)return r.blob();}).then(function(b){if(b)urls[name]=URL.createObjectURL(b);}).catch(function(){});}
+function play(src){
+  return new Promise(function(done){
+    if(sound){var old=sound;sound=null;old.end();}
+    var named=typeof src==='string',a=named?voice:src,over=false,me={a:a,name:named?src:'',end:end};
+    if(named)voice.src=urls[src]||'audio/'+src+'.mp3';
+    function end(){if(over)return;over=true;a.removeEventListener('ended',end);a.removeEventListener('error',end);if(sound===me)sound=null;done();}
+    a.addEventListener('ended',end);a.addEventListener('error',end);sound=me;
+    var p=a.play();if(p)p.catch(end);
+  });
+}
+function hush(){if(sound){var s=sound;sound=null;s.a.pause();s.end();}room.classList.remove('speaking');Array.from(document.querySelectorAll('.floor.now')).forEach(function(f){f.classList.remove('now');});}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function setState(text,alert){$('state').textContent=text;$('state').classList.toggle('alert',!!alert);}
+/* 陸の返事：先に耳、言い終わってから字 */
+async function lu(name){
+  hush();var t=turn;room.classList.add('speaking');$('lineZh').textContent='……';$('lineJa').textContent='';
+  await play(name);if(t!==turn)return false;
+  room.classList.remove('speaking');$('lineZh').textContent=SAY[name][0];$('lineJa').textContent=SAY[name][1];return true;
+}
+function ready(text){
+  phase='say';mic.disabled=!Recognition;mic.textContent=lit.some(Boolean)?'灯っていないところを言う':'まねて言う';
+  setState(text||(Recognition?(lit.some(Boolean)?'最初から言っても、暗い窓だけ言ってもいい。':'段を押すと、その句だけ聴ける。'):'このブラウザは声を聞き取れません。Chrome か Edge で開いてください。'),!Recognition);
+}
+async function model(name){
+  hush();var t=++turn;phase='say';mic.disabled=!Recognition;setState(name==='main_slow'?'ゆっくり言っている':'聴いて');
+  $('again').textContent=name==='main'?'止める':'もう一度聴く';$('slow').textContent=name==='main_slow'?'止める':'ゆっくり聴く';
+  room.classList.add('speaking');$('lineZh').textContent='……';$('lineJa').textContent='';
+  await play(name);
+  if(t===turn){room.classList.remove('speaking');$('lineZh').textContent='';labels();ready();}
+}
+function labels(){$('again').textContent='もう一度聴く';$('slow').textContent='ゆっくり聴く';}
+
+/* 聞き取り */
+function sylls(text){
+  var s=Array.from(String(text).replace(/[^\u3400-\u9fff]/g,''));
+  if(window.pinyinPro){try{var p=window.pinyinPro.pinyin(s.join(''),{toneType:'none',type:'array',v:true});if(p.length===s.length)return s.map(function(c,i){return{c:c,p:p[i]};});}catch(e){}}
+  return s.map(function(c){return{c:c,p:null};});
+}
+function match(text){
+  var h=sylls(text),T=Array.from(TARGET),n=T.length,m=h.length,i,j,L=[];
+  function same(i,j){return h[j].c===T[i]||(h[j].p&&h[j].p===TARGET_PY[i]);}
+  for(i=n;i>=0;i--){L[i]=[];for(j=m;j>=0;j--)L[i][j]=(i===n||j===m)?0:same(i,j)?L[i+1][j+1]+1+(i+1<n&&j+1<m&&same(i+1,j+1)?.01:0):Math.max(L[i+1][j],L[i][j+1]);}
+  var hit=T.map(function(){return false;});i=0;j=0;
+  while(i<n&&j<m){if(same(i,j)&&L[i][j]>=L[i+1][j]&&L[i][j]>=L[i][j+1]){hit[i]=true;i++;j++;}else if(L[i+1][j]>=L[i][j+1])i++;else j++;}
+  /* 一字だけのまぐれ当たりは数えない（となりが灯っている時は数える） */
+  return hit.map(function(x,k){return x&&!!(hit[k-1]||hit[k+1]||lit[k-1]||lit[k+1]);});
+}
+function count(a){return a.filter(Boolean).length;}
+function listen(onText){
+  return new Promise(function(done){
+    var r=new Recognition(),text='',best='',timer=null,limit=null,over=false,why='';
+    r.lang='zh-CN';r.interimResults=true;r.continuous=true;r.maxAlternatives=3;
+    var me=ear={stop:function(){clearTimeout(timer);try{r.stop();}catch(e){finish();}setTimeout(finish,2500);},
+      drop:function(){why='dropped';try{r.abort();}catch(e){}try{r.stop();}catch(e){}finish();}};
+    function finish(){if(over)return;over=true;clearTimeout(timer);clearTimeout(limit);if(ear===me)ear=null;closeMic().then(function(){done({text:best||text,why:why});});}
+    r.onresult=function(ev){
+      var a='',b='';
+      for(var i=0;i<ev.results.length;i++){var R=ev.results[i],pick=R[0].transcript,top=-1;
+        for(var k=0;k<R.length;k++){var s=onText?count(match(R[k].transcript)):0;if(s>top){top=s;pick=R[k].transcript;}}
+        a+=R[0].transcript;b+=pick;}
+      text=a;best=b;clearTimeout(timer);
+      var full=false;if(onText)full=onText(best);
+      timer=setTimeout(me.stop,full?500:2200);
+    };
+    r.onerror=function(ev){if(ev.error!=='no-speech'&&ev.error!=='aborted')why=ev.error;};
+    r.onend=finish;
+    limit=setTimeout(me.stop,16000);
+    openMic();
+    try{r.start();}catch(e){why='start';finish();}
+  });
+}
+/* 自分の声を手元に残す（このページを閉じると消える）。同時に使えない端末では、残さずに進む */
+var tape=null;
+async function openMic(){
+  if(/Android|iPhone|iPad/i.test(navigator.userAgent)||!navigator.mediaDevices||!window.MediaRecorder)return;
+  var my=tape={chunks:[],closed:false};
+  try{
+    var s=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(my.closed){s.getTracks().forEach(function(t){t.stop();});return;}
+    my.stream=s;my.rec=new MediaRecorder(s);my.rec.ondataavailable=function(e){if(e.data.size)my.chunks.push(e.data);};my.rec.start();
+    var C=window.AudioContext||window.webkitAudioContext;my.ctx=new C();var an=my.ctx.createAnalyser();an.fftSize=512;my.ctx.createMediaStreamSource(s).connect(an);var d=new Uint8Array(512);
+    (function look(){if(my.closed){mic.style.removeProperty('--level');return;}an.getByteTimeDomainData(d);var m=0;for(var i=0;i<512;i++)m=Math.max(m,Math.abs(d[i]-128));mic.style.setProperty('--level',Math.min(1,m/50).toFixed(2));requestAnimationFrame(look);})();
+  }catch(e){}
+}
+function closeMic(){
+  var my=tape;tape=null;if(!my)return Promise.resolve();my.closed=true;
+  return new Promise(function(done){
+    function off(){if(my.stream)my.stream.getTracks().forEach(function(t){t.stop();});if(my.ctx)try{my.ctx.close();}catch(e){}done();}
+    if(my.rec&&my.rec.state!=='inactive'){my.rec.onstop=function(){if(my.chunks.length)my.blob=new Blob(my.chunks,{type:my.rec.mimeType});last=my.blob||null;off();};my.rec.stop();}else off();
+  });
+}
+var last=null;
+var TROUBLE={'not-allowed':'マイクが許可されていません。アドレス欄の左の印から、マイクを許可してください。','service-not-allowed':'このブラウザでは声の聞き取りが使えません。Chrome で開いてください。',
+  'network':'聞き取りの通信がつながりませんでした。もう一度押してください。','audio-capture':'マイクが見つかりません。つなぎ直してから、もう一度押してください。'};
+async function record(onText){
+  hush();labels();turn++;var t=turn;last=null;
+  mic.classList.add('rec');mic.textContent='言い終わった';mic.disabled=false;setState('聞いている。言い終わって少し待つと、自動で止まる。');
+  $('lineZh').textContent='';$('lineJa').textContent='';$('subs').classList.add('ghost');
+  var r=await listen(onText);
+  if(r.why!=='dropped'){mic.classList.remove('rec');$('subs').classList.remove('ghost');$('subs').hidden=phase!=='rec';}
+  return t===turn&&r.why!=='dropped'?r:null;
+}
+
+/* 流れ */
+async function sit(){
+  $('entry').hidden=true;$('talk').hidden=false;$('leave').hidden=false;$('after').hidden=true;$('tower').hidden=false;$('subs').hidden=false;$('subs').classList.remove('ghost');$('pair').hidden=true;mic.hidden=false;
+  room.classList.remove('warm');lit=Array.from(TARGET).map(function(){return false;});tries=0;myVoice=null;peek(false);paint();
+  turn++;var t=turn;phase='say';mic.textContent='まねて言う';mic.disabled=!Recognition;setState('');
+  var h=new Date().getHours();
+  if(!await lu(log[today()]?'open_again':h>=4&&h<11?'open_morning':h>=11&&h<18?'open_day':'open_night'))return;
+  await wait(700);if(t===turn)model('main');
+}
+async function repeat(){
+  phase='rec';tries++;
+  var r=await record(function(text){var m=match(text);paint(m);return m.every(function(x,i){return x||lit[i];});});
+  if(!r){paint();return;}
+  if(!r.text){
+    tries--;paint();if(TROUBLE[r.why]){ready(TROUBLE[r.why]);$('state').classList.add('alert');return;}
+    phase='say';if(await lu('no_voice'))ready();return;
+  }
+  var before=count(lit);match(r.text).forEach(function(x,i){if(x)lit[i]=true;});paint();if(last&&(before===0||!myVoice))myVoice=last;
+  phase='say';mic.textContent='……';setState('');
+  var t=turn;await wait(450);if(t!==turn)return;
+  var dark=[];lit.forEach(function(x,i){if(!x)dark.push(i);});
+  var small=dark.length<=2&&dark.every(function(i){return '的了着'.indexOf(TARGET[i])>=0;});
+  if(!dark.length||small)return finishLine(!dark.length?(tries===1?'ok_once':'ok_all'):'ok_sense');
+  if(count(lit)<TARGET.length*.4){if(await lu('miss_many')){await wait(300);if(t===turn)model('main_slow');}return;}
+  /* いちばん抜けの多い句を、もう一度聴かせる */
+  var miss=[0,0,0];dark.forEach(function(i){miss[i<7?0:i<16?1:2]++;});var f=miss.indexOf(Math.max.apply(null,miss));
+  if(!await lu(['miss_a','miss_b','miss_c'][f]))return;
+  await wait(250);if(t!==turn)return;
+  var fl=document.querySelectorAll('.floor')[f];fl.classList.add('now');await play(PARTS[f]);fl.classList.remove('now');if(t===turn)ready();
+}
+async function finishLine(name){
+  phase='rain';keepToday();peek(true);room.classList.add('warm');$('subs').hidden=true;mic.disabled=true;
+  if(!await lu(name))return;var t=turn;await wait(900);if(t!==turn)return;
+  if(!await lu('ask_rain'))return;askRain();
+}
+function askRain(text){phase='rain';$('pair').hidden=false;mic.disabled=!Recognition;mic.textContent='声で答える';setState(text||'声で答えても、押して答えてもいい。');}
+async function rain(ans){
+  hush();turn++;phase='bye';$('pair').hidden=true;mic.hidden=true;setState('');
+  if(!await lu(ans))return;var t=turn;await wait(1100);if(t!==turn)return;
+  if(await lu('bye'))showAfter();
+}
+async function rainByVoice(){
+  phase='rec2';$('pair').hidden=true;var r=await record(null);if(!r)return;$('subs').hidden=true;
+  if(!r.text){if(TROUBLE[r.why]){askRain(TROUBLE[r.why]);return;}if(await lu('no_voice'))askRain();return;}
+  if(/没|不/.test(r.text))rain('rain_no');else if(/下|雨|嗯|对|是|有|在/.test(r.text))rain('rain_yes');
+  else askRain('「'+r.text+'」と聞こえた。もう一度言うか、押して答えて。');
+}
+function showAfter(){
+  phase='after';$('leave').hidden=true;$('after').hidden=false;$('subs').hidden=true;mic.hidden=true;$('pair').hidden=true;setState('段を押すと、その句だけ聴ける。');
+  $('fullZh').textContent=FULL.zh;$('fullPy').textContent=FULL.py;$('fullJa').textContent=FULL.ja;$('compare').hidden=!myVoice;
+  var d=new Date(),y=d.getFullYear(),m=d.getMonth(),n=new Date(y,m+1,0).getDate(),on=0;$('days').innerHTML='';
+  for(var i=1;i<=n;i++){var s=document.createElement('span'),k=new Date(y,m,i).toLocaleDateString('sv-SE');s.className='day'+(log[k]?' on':'');s.title=i+'日';if(log[k])on++;$('days').appendChild(s);}
+  $('monthText').textContent=(m+1)+'月に灯った窓　'+on+'つ';
+}
+async function compare(){
+  if($('compare').textContent==='止める'){turn++;hush();$('compare').textContent='陸と自分の声を、続けて聴く';return;}
+  var t=++turn;$('compare').textContent='止める';await play('main');if(t===turn)await wait(350);
+  if(t===turn){var u=URL.createObjectURL(myVoice);await play(new Audio(u));URL.revokeObjectURL(u);}
+  if(t===turn)$('compare').textContent='陸と自分の声を、続けて聴く';
+}
+async function leave(){
+  if(ear)ear.drop();hush();turn++;phase='bye';mic.hidden=true;$('subs').hidden=true;$('pair').hidden=true;$('leave').hidden=true;setState('');
+  if(await lu('leave')){$('entry').hidden=false;$('talk').hidden=true;phase='entry';mic.classList.remove('rec');}
+}
+$('sit').addEventListener('click',sit);$('redo').addEventListener('click',sit);$('leave').addEventListener('click',leave);$('compare').addEventListener('click',compare);
+mic.addEventListener('click',function(){if(ear){ear.stop();return;}if(phase==='say')repeat();else if(phase==='rain')rainByVoice();});
+['again','slow'].forEach(function(id){$(id).addEventListener('click',function(){
+  var name=id==='again'?'main':'main_slow';if(phase!=='say')return;
+  if(sound&&sound.name===name){turn++;hush();$('lineZh').textContent='';labels();ready();return;}model(name);});});
+$('peek').addEventListener('click',function(){peek($('peek').getAttribute('aria-pressed')!=='true');});
+$('yes').addEventListener('click',function(){rain('rain_yes');});$('no').addEventListener('click',function(){rain('rain_no');});
+/* ページを離れたら、マイクも声も必ず止める */
+function release(){if(ear)ear.drop();closeMic();hush();}
+window.addEventListener('pagehide',release);window.addEventListener('beforeunload',release);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&ear){ear.drop();turn++;paint();if(phase==='rec'){mic.classList.remove('rec');$('subs').classList.remove('ghost');ready();}else if(phase==='rec2'){mic.classList.remove('rec');$('subs').hidden=true;askRain();}}});
+Object.keys(SAY).concat(['main','main_slow'],PARTS).forEach(fetchClip);
+})();
+</script>
+</body>
+</html>
