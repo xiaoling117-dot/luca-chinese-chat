@@ -48,7 +48,7 @@
   .trace path{vector-effect:non-scaling-stroke}.trace .his{stroke:var(--voice);opacity:.85}.trace .own{stroke:var(--lit)}.trace .band{fill:rgba(185,167,255,.2);stroke:none}
   .trace svg.off{box-shadow:0 0 0 1.5px var(--lit)}
   .trace.now{background:rgba(185,167,255,.16)}
-  .key{margin:0;text-align:center;font-size:12.5px;line-height:1.6;color:var(--sub)}.key b{font-weight:600}.key .h{color:var(--voice)}.key .o{color:var(--lit)}.key .heard{display:block;margin-bottom:6px;font-size:13.5px;color:var(--text)}
+  .key{margin:0 0 6px;text-align:center;font-size:12.5px;line-height:1.6;color:var(--sub)}.key b{font-weight:600}.key .h{color:var(--voice)}.key .o{color:var(--lit)}.key .heard{display:block;margin-bottom:6px;font-size:13.5px;color:var(--text)}
   .floor.hint{background:rgba(185,167,255,.16);box-shadow:0 0 0 1.5px var(--voice)}.hint .win{color:#a79ddb}
   .win.maybe{background:#6b5638;border-color:#a98851;color:#ffe9c8}
   .win.on{background:var(--lit);border-color:#ffe8c4;color:var(--lit-ink);box-shadow:0 0 14px rgba(255,205,130,.42)}
@@ -104,6 +104,7 @@
   </section>
 
   <section id="after" hidden>
+    <p class="key" id="left" hidden></p>
     <p class="key" id="key" hidden></p>
     <div class="note"><div class="zh" lang="zh-CN" id="fullZh"></div><div class="py" id="fullPy"></div><div class="ja" id="fullJa"></div>
       <div class="use"><span lang="zh-CN">本来…，结果…，反而…</span>　するはずが、〜したら、かえって</div>
@@ -252,7 +253,7 @@ function judge(text,gaps){
 }
 /* 口の形の一言。[お手本の字の番号, 聞こえた読み（声調なし）, 直し方]。日本語の音のまま言うと起こりやすい聞き違いだけ */
 var MOUTH=[
-  [14,/^(you|yi|wei)$/,'「雨」は、口笛の形に唇をすぼめたまま「イ」。'],
+  [14,/^(you|yi|wei)$/,'「雨」は、「越」と言いかけた口のまま止める。唇をすぼめて、最後まで動かさない。'],
   [16,/^(fang|feng)$/,'「反」は、舌の先を上の歯ぐきにつけて終わる。'],
   [15,/^x/,'「声」は、舌の先を上へそらせて sh。平らだと x に聞こえる。'],
   [5,/^x/,'「睡」は、舌の先を上へそらせて sh。平らだと x に聞こえる。'],
@@ -260,10 +261,10 @@ var MOUTH=[
   [9,/^d/,'「听」は、息を強く出す。弱いと d に聞こえる。']
 ];
 /* gaps＝言ったのに別の字に聞こえた所。それに合う一言を一つだけ返す。三回言っても暗い時は、聞こえた字がはっきりしなくても出す */
-function mouth(gaps,dark){
+function mouth(gaps,dark,always){
   for(var n=0;n<gaps.length;n++){var g=gaps[n],h=sylls(g[1]),w=Array.from(g[0]);
     for(var k=0;k<w.length;k++)for(var q=0;q<MOUTH.length;q++)if(MOUTH[q][0]===g[2]+k&&(h.length===w.length?[h[k]]:h).some(function(x){return x&&x.p&&MOUTH[q][1].test(x.p);}))return MOUTH[q][2];}
-  if(tries>=3)for(q=0;q<MOUTH.length;q++)if(dark.indexOf(MOUTH[q][0])>=0)return MOUTH[q][2];
+  if(always||tries>=3)for(q=0;q<MOUTH.length;q++)if(dark.indexOf(MOUTH[q][0])>=0)return MOUTH[q][2];
   return'';
 }
 function count(a){return a.filter(Boolean).length;}
@@ -371,7 +372,8 @@ async function repeat(){
     tip=mouth(gaps,rest())||tip;
   }
   function rest(){var d=[];lit.forEach(function(x,i){if(!x)d.push(i);});return d;}
-  function enough(d){return d.length<=2&&d.every(function(i){return '的了着'.indexOf(TARGET[i])>=0;});}
+  /* 三回言って残りが二字までなら、陸は「听懂了」と先へ進む。暗い窓は暗いまま残し、終わりの画面で一言を添える */
+  function enough(d){return d.length<=2&&(tries>=3||d.every(function(i){return '的了着'.indexOf(TARGET[i])>=0;}));}
   var r=await record(function(text){var m=judge(text);paint(m);return m.every(function(x,i){return x||lit[i];});},
     function(text){
       keep(text);var d=rest();if(enough(d)||count(lit)<TARGET.length*.4)return false;
@@ -466,6 +468,7 @@ async function cut(w,a,b){
 function showAfter(){
   phase='after';$('leave').hidden=true;$('after').hidden=false;$('subs').hidden=true;mic.hidden=true;$('pair').hidden=true;setState('段を押すと、その句だけ聴ける。');
   $('fullZh').textContent=FULL.zh;$('fullPy').textContent=FULL.py;$('fullJa').textContent=FULL.ja;$('compare').hidden=!myVoice;draw();
+  var left=[];lit.forEach(function(x,i){if(!x)left.push(i);});var hint=mouth([],left,true);$('left').hidden=!left.length;$('left').textContent=left.length?'暗いままの窓は、次に来た時の楽しみに。'+hint:'';
   var d=new Date(),y=d.getFullYear(),m=d.getMonth(),n=new Date(y,m+1,0).getDate(),on=0;$('days').innerHTML='';
   for(var i=1;i<=n;i++){var s=document.createElement('span'),k=new Date(y,m,i).toLocaleDateString('sv-SE');s.className='day'+(log[k]?' on':'');s.title=i+'日';if(log[k])on++;$('days').appendChild(s);}
   $('monthText').textContent=(m+1)+'月に灯った窓　'+on+'つ';
