@@ -151,6 +151,11 @@ var KEY='lu_fukusho_shisaku', log; try{log=JSON.parse(localStorage.getItem(KEY))
 function today(){return new Date().toLocaleDateString('sv-SE');}
 function keepToday(){log[today()]=(log[today()]||0)+1;try{localStorage.setItem(KEY,JSON.stringify(log));}catch(e){}}
 
+/* 途中の灯り：Safari を閉じて開き直しても、その日のうちは続きから言える */
+var HALF=KEY+'_tochu';
+function keepHalf(){try{if(lit.some(Boolean)&&!lit.every(Boolean))localStorage.setItem(HALF,JSON.stringify({day:today(),lit:lit.map(Number).join('')}));else localStorage.removeItem(HALF);}catch(e){}}
+function loadHalf(){try{var h=JSON.parse(localStorage.getItem(HALF));return h&&h.day===today()&&h.lit.length===TARGET.length&&/1/.test(h.lit)?h.lit.split('').map(function(x){return x==='1';}):null;}catch(e){return null;}}
+
 /* 窓 */
 var wins=[];
 FLOORS.forEach(function(words,f){
@@ -235,12 +240,14 @@ function count(a){return a.filter(Boolean).length;}
 /* onLive＝マイクが本当に開いた時に呼ぶ。途中で聞き取りが切れても（iPhone は間が空くと自分で終わる）、続きを聞き直してつなぐ */
 var QUIET=3200,MORE=8000,said='',opened=0,IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
 /* iOS 27 の Safari には、二回目からの聞き取りが何も返さなくなる不具合の報告がある（WebKit bug 321436）。だから一回の聞き取りを閉じずに、暗い窓を言い足せるようにする。onQuiet＝声が途切れた時に呼び、まだ聞くなら true を返す */
+/* iPhone はマイクを使った後、音を「通話」の扱いのまま小さく鳴らすことがある。聞き取りが終わったら「再生」に戻し、次に聞き取る前に「自動」へ戻す */
+function speaker(type){if(!IOS||!navigator.audioSession)return;try{navigator.audioSession.type=type;note('音の扱い '+type);}catch(e){}}
 function listen(onText,onLive,onQuiet){
   return new Promise(function(done){
     var r=null,running=false,base='',text='',timer=null,limit=null,over=false,why='',stopping=false,again=0,t0=Date.now(),live=false;
     var me=ear={stop:function(){stopping=true;clearTimeout(timer);if(!running){finish();return;}try{r.stop();}catch(e){finish();}setTimeout(function(){if(over)return;try{r.abort();}catch(e){}finish();},2500);},
       drop:function(){why='dropped';stopping=true;try{r.abort();}catch(e){}try{r.stop();}catch(e){}finish();}};
-    function finish(){if(over)return;over=true;clearTimeout(timer);clearTimeout(limit);clearTimeout(slowLive);if(ear===me)ear=null;closeMic().then(function(){done({text:text,why:why});});}
+    function finish(){if(over)return;over=true;clearTimeout(timer);clearTimeout(limit);clearTimeout(slowLive);if(ear===me)ear=null;closeMic().then(function(){speaker('playback');done({text:text,why:why});});}
     function goLive(){if(live||over)return;live=true;if(onLive)onLive();}
     var slowLive=setTimeout(goLive,1500);
     function quiet(){if(over||stopping)return;if(onQuiet&&onQuiet(text)){note('言い足しを待つ');timer=setTimeout(me.stop,MORE);}else me.stop();}
@@ -270,7 +277,7 @@ function listen(onText,onLive,onQuiet){
     }
     /* 12秒たっても何も聞こえなければ閉じる。聞こえていれば、言い足しも入れて50秒まで */
     limit=setTimeout(function(){if(!text)me.stop();else limit=setTimeout(me.stop,onQuiet?38000:8000);},12000);
-    openMic();begin();
+    speaker('auto');openMic();begin();
   });
 }
 /* 自分の声を手元に残す（このページを閉じると消える）。同時に使えない端末では、残さずに進む */
@@ -299,7 +306,7 @@ if(NOTE)NOTE.style.cssText='position:fixed;left:0;right:0;top:0;overflow:hidden;
 var notes=[];function note(x){if(NOTE){var s=((Date.now()-noteAt)/1000).toFixed(1)+' '+x,l=notes.length-1;if(l>=0&&/聞こえた/.test(x)&&/聞こえた/.test(notes[l]))notes[l]=s;else notes.push(s);NOTE.textContent=notes.slice(-8).join('\n');}}
 if(NOTE)note((navigator.userAgent.match(/Version\/[\d.]+|Chrome\/\d+/)||[''])[0]);
 if(NOTE)['touchstart','touchend','touchcancel','click'].forEach(function(k){document.addEventListener(k,function(e){var b=e.target.closest&&e.target.closest('button');note(k+' '+(b?b.id||'段':e.target.nodeName)+' '+phase+(ear?' 耳あり':'')+(b&&b.disabled?' 押せない状態':''));},{capture:true,passive:true});});
-var DEAF='iPhone の聞き取りが止まったのかもしれない。1分ほど置くか、Safari を閉じて開き直すと、戻ることがある。';
+var DEAF='iPhone の聞き取りが止まったらしい。Safari をアプリごと閉じて開き直すと、灯りはそのままで続きから言える。';
 var TROUBLE={'not-allowed':'マイクが許可されていません。アドレス欄の左の印から、マイクを許可してください。','service-not-allowed':'このブラウザでは声の聞き取りが使えません。Chrome で開いてください。',
   'network':'聞き取りの通信がつながりませんでした。もう一度押してください。','audio-capture':'マイクが見つかりません。つなぎ直してから、もう一度押してください。'};
 async function record(onText,onQuiet){
@@ -316,6 +323,7 @@ async function sit(){
   $('entry').hidden=true;$('talk').hidden=false;$('leave').hidden=false;$('after').hidden=true;$('tower').hidden=false;$('subs').hidden=false;$('subs').classList.remove('ghost');$('pair').hidden=true;mic.hidden=false;
   room.classList.remove('warm');lit=Array.from(TARGET).map(function(){return false;});tries=0;myVoice=null;peek(false);paint();
   turn++;var t=turn;phase='say';mic.textContent='まねて言う';mic.disabled=!Recognition;setState('');
+  var half=loadHalf();if(half){lit=half;tries=1;paint();peek(true);$('lineZh').textContent='';$('lineJa').textContent='';ready('前に灯した窓が残っている。暗い窓のある段を、まるごと言って。');return;}
   var h=new Date().getHours();
   if(!await lu(log[today()]?'open_again':h>=4&&h<11?'open_morning':h>=11&&h<18?'open_day':'open_night'))return;
   await wait(700);if(t===turn)model('main');
@@ -325,7 +333,7 @@ async function repeat(){
   function dim(){floors.forEach(function(f){f.classList.remove('hint');});}
   /* ここまでに言えた字を決めて、聞き違えた所を覚える */
   function keep(text){
-    var gaps=[];judge(text,gaps).forEach(function(x,i){if(x)lit[i]=true;});said=text;paint();
+    var gaps=[];judge(text,gaps).forEach(function(x,i){if(x)lit[i]=true;});said=text;paint();keepHalf();
     /* 言ったのに別の字に聞こえた所は「抜けた」とは言わず、どう聞こえたかを見せる（長すぎる物・まだ言っていない所は出さない） */
     gaps=gaps.filter(function(g){return g[0].length<=4&&Math.abs(g[0].length-g[1].length)<=2&&!lit[g[2]]&&!Array.from(g[0]).every(function(c){return '的了着'.indexOf(c)>=0;});}).slice(0,2);
     if(gaps.length)heard=gaps.map(function(g){return '「'+g[0]+'」が「'+g[1]+'」';}).join('、')+'に聞こえた。';
@@ -357,7 +365,7 @@ async function repeat(){
   var fl=document.querySelectorAll('.floor')[f];fl.classList.add('now');await play(PARTS[f]);fl.classList.remove('now');if(t===turn)ready(heard?heard+'段を押すと、もう一度聴ける。':'');
 }
 async function finishLine(name){
-  phase='rain';keepToday();peek(true);room.classList.add('warm');$('subs').hidden=true;mic.disabled=true;
+  phase='rain';keepToday();try{localStorage.removeItem(HALF);}catch(e){}peek(true);room.classList.add('warm');$('subs').hidden=true;mic.disabled=true;
   if(!await lu(name))return;var t=turn;await wait(900);if(t!==turn)return;
   if(!await lu('ask_rain'))return;askRain();
 }
