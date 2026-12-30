@@ -12,6 +12,7 @@
 - `fukusho/`：iPhone で、聞き取りの後に陸の声が小さくなることへの対応（`navigator.audioSession` を、聞き取りの後は `playback`、聞き取る前は `auto` にする）。途中の灯りをその日のうちは残し（`localStorage` の `lu_fukusho_shisaku_tochu`）、Safari を開き直しても続きから言えるようにした。
 - `fukusho/?mimi`（試し）：Safari の聞き取りの代わりに、ページの中で動く聞き取りを使う。`fukusho/mimi.js`（SpeechRecognition と同じ呼び方の口）と `fukusho/mimi-worker.js`（別の糸で特徴の計算とモデル）。モデルは sherpa-onnx の streaming zipformer small ctc zh int8（26MB、Apache-2.0、Hugging Face）、動かす部品は onnxruntime-web 1.31.1（15MB、MIT、jsDelivr）。どちらも照合値を確かめ、二回目からは端末に残した物を使う。サーバーは使わず、声は外へ送らない。使えない時はいつもの聞き取りに戻る。`?mimi` を付けない時の動きは変えていない。
 - `hskk.html`：外から読み込む部品に照合の印（SRI）を付け、配布元の原本 `dist/index.js` に替えた。
+- `fukusho/`（`?mimi` の時だけ）：終わりの画面に、声の高さ（声調）の線を足した。窓の下に、陸のゆっくりの声（紫）・自分（橙）・いろいろな声の幅（うすい帯）を一字ずつ重ねる。線を押すと、その句を陸→自分の順に鳴らす。耳が同じ読みで声調だけ違う字に聞いた所は枠で示す（目安）。点数・正誤はつけない。部品は `koe.js`（端末の中で計算し、声は送らない）。作り方と試しの結果は `作業/tts/声調_試作_20261230/README.md`。普通のページには「反而」の n の言い方の一行だけを足した。
 
 ## 2026-12-30（Claude Code）
 

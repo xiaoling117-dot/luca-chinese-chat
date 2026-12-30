@@ -1,7 +1,7 @@
 /* ページの中で動く聞き取りを、ブラウザの SpeechRecognition と同じ使い方で呼べるようにする（index.html は中身の違いを知らなくてよい） */
 (function(){
 'use strict';
-var Mimi=window.Mimi={ready:false,failed:'',log:null,onprogress:null,last:null},worker=null,ctx=null,seq=0,now=null;
+var Mimi=window.Mimi={ready:false,failed:'',log:null,onprogress:null,last:null,heard:null},worker=null,asked={},ctx=null,seq=0,now=null;
 function say(x){if(Mimi.log)Mimi.log(x);}
 Mimi.supported=!!(window.Worker&&window.WebAssembly&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&(window.AudioContext||window.webkitAudioContext)&&window.crypto&&crypto.subtle);
 Mimi.load=function(base){
@@ -14,6 +14,7 @@ Mimi.load=function(base){
       if(m.type==='progress'){if(Mimi.onprogress)Mimi.onprogress(m.p);}
       else if(m.type==='ready'){Mimi.ready=true;say('準備できた '+((Date.now()-t0)/1000).toFixed(1)+'秒（1秒の音に '+m.ms+'ms）');done();}
       else if(m.type==='fail'){Mimi.failed=m.message;say('準備できない '+m.message);fail(new Error(m.message));}
+      else if(m.type==='koe'){if(asked[m.id]){say('声の線 '+m.ms+'ms '+(m.r?Object.keys(m.r).length+'字':'なし'));asked[m.id](m.r);delete asked[m.id];}}
       else if(m.type==='error'){say('聞き取りのエラー '+m.message);if(now)now._fail('network');}
       else if(now&&m.id===now._id){if(m.type==='text')now._text(m.text);else if(m.type==='done')now._done(m);}
     };
@@ -60,10 +61,12 @@ Ear.prototype.stop=function(){
   if(me._node.port){me._node.port.postMessage('flush');setTimeout(function(){me._flushed();},300);}else me._flushed();
 };
 Ear.prototype._flushed=function(){if(this._sent||this._over)return;this._sent=true;Mimi.last=this._chunks.length?wav(this._chunks,ctx.sampleRate):null;this._close();worker.postMessage({type:'end',id:this._id});};
-Ear.prototype._done=function(m){say('聞いた音 '+m.sec.toFixed(1)+'秒 かかった '+m.spent.toFixed(1)+'秒 大きさ '+(this._peak||0).toFixed(3));this._finish();};
+Ear.prototype._done=function(m){Mimi.heard={id:this._id,chars:m.chars||[]};say('聞いた音 '+m.sec.toFixed(1)+'秒 かかった '+m.spent.toFixed(1)+'秒 大きさ '+(this._peak||0).toFixed(3));this._finish();};
 Ear.prototype.abort=function(){if(this._over)return;this._close();worker.postMessage({type:'drop',id:this._id});this._finish();};
 Ear.prototype._fail=function(w){if(this._over)return;this._close();worker.postMessage({type:'drop',id:this._id});if(this.onerror)this.onerror({error:w});this._finish();};
 Ear.prototype._close=function(){try{if(this._src)this._src.disconnect();if(this._node)this._node.disconnect();}catch(e){}this._src=null;if(this._stream)this._stream.getTracks().forEach(function(t){t.onended=null;t.stop();});this._stream=null;if(ctx&&ctx.state==='running')ctx.suspend().catch(function(){});};
 Ear.prototype._finish=function(){if(this._over)return;this._over=true;if(now===this)now=null;if(this.onend)this.onend();};
+/* 最後に言った声の高さ。hits＝[[お手本の字の番号, 聞こえた秒]] → {番号:{a:始まり秒,b:終わり秒,v:7点の高さ（半音）か null}} */
+Mimi.koe=function(id,hits){return new Promise(function(done){asked[id]=done;worker.postMessage({type:'koe',id:id,hits:hits});setTimeout(function(){if(asked[id]){delete asked[id];done(null);}},8000);});};
 Mimi.Ear=Ear;
 })();

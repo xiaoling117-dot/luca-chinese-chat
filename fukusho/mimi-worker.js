@@ -61,8 +61,9 @@ Resampler.prototype.push=function(x){
 
 var T=77,HOP=64,session=null,inputs=null,job=Promise.resolve(),run=null;
 function zeros(m){var d=m.shape.map(function(v){return typeof v==='string'?1:v;}),n=d.reduce(function(a,b){return a*b;},1);return m.type==='int64'?new ort.Tensor('int64',new BigInt64Array(n),d):new ort.Tensor('float32',new Float32Array(n),d);}
-function fresh(id,rate){var st={};inputs.forEach(function(m){if(m.name!=='x')st[m.name]=zeros(m);});return{id:id,st:st,rs:new Resampler(rate||16000),x:new Float32Array(3200),n:0,f:new Float32Array(0),ids:[],prev:0,text:'',heard:0,spent:0};}
+function fresh(id,rate){var st={};inputs.forEach(function(m){if(m.name!=='x')st[m.name]=zeros(m);});return{id:id,st:st,rs:new Resampler(rate||16000),x:new Float32Array(3200),n:0,f:new Float32Array(0),ids:[],at:[],k:0,all:[],prev:0,text:'',heard:0,spent:0};}
 async function feed(u,pcm){
+  u.all.push(pcm);
   var x=new Float32Array(u.x.length+pcm.length);x.set(u.x);x.set(pcm,u.x.length);u.x=x;u.heard+=pcm.length;
   /* 枠 i は 160i-120 から400点。頭は無音なので、足りない分も無音でよい */
   var add=[],at;while((at=u.n*160-120-(u.off||0))+400<=u.x.length){var o=new Float32Array(80);if(at<0){var y=new Float32Array(400);y.set(u.x.subarray(0,400+at),-at);frame(y,0,o,0);}else frame(u.x,at,o,0);add.push(o);u.n++;}
@@ -72,10 +73,20 @@ async function feed(u,pcm){
     if(run!==u)return;
     var t0=performance.now(),feeds=Object.assign({x:new ort.Tensor('float32',u.f.slice(0,T*80),[1,T,80])},u.st),r=await session.run(feeds),L=r[session.outputNames[0]];
     for(var i=1;i<session.outputNames.length;i++)u.st[inputs[i].name]=r[session.outputNames[i]];
-    var D=L.data,V=L.dims[2];for(var k=0;k<L.dims[1];k++){var best=0,bv=-1e9;for(var v=0;v<V;v++)if(D[k*V+v]>bv){bv=D[k*V+v];best=v;}if(best>2&&best!==u.prev)u.ids.push(best);u.prev=best;}
+    var D=L.data,V=L.dims[2];for(var k=0;k<L.dims[1];k++){var best=0,bv=-1e9;for(var v=0;v<V;v++)if(D[k*V+v]>bv){bv=D[k*V+v];best=v;}if(best>2&&best!==u.prev){u.ids.push(best);u.at.push((u.k+k)*.04-.2);}u.prev=best;}u.k+=L.dims[1];
     u.f=u.f.slice(HOP*80);u.spent+=performance.now()-t0;var text=words(u.ids);
     if(text!==u.text){u.text=text;postMessage({type:'text',id:u.id,text:text});}
   }
+}
+/* 字ごとの、聞こえた時刻（秒）。部品の頭の印（▁）で字に分ける */
+function chars(u){var a=[];u.ids.forEach(function(id,i){if(TOK[id][0]==='\u2581'||!a.length)a.push([[],u.at[i]]);a[a.length-1][0].push(id);});return a.map(function(c){return[words(c[0]),c[1]];}).filter(function(c){return c[0];});}
+/* 声の高さを線にする部品（koe.js）。言い終わった声を一つだけ覚えておき、頼まれた時に計算する。部品が読めなくても、聞き取りは動く */
+var kept=null;try{importScripts('koe.js');}catch(e){}
+function koe(m){
+  var x=new Float32Array(kept.n),o=0;kept.all.forEach(function(p){x.set(p,o);o+=p.length;});
+  var n=Math.floor((x.length+80)/160),f=new Float32Array(n*80),y=new Float32Array(400);
+  for(var i=0;i<n;i++){for(var k=0;k<400;k++){var p=i*160-120+k;y[k]=p>=0&&p<x.length?x[p]:0;}frame(y,0,f,i*80);}
+  return Koe.curves(x,f,m.hits);
 }
 function then(f){job=job.then(f).catch(function(e){postMessage({type:'error',message:String(e&&e.message||e)});});}
 async function init(){
@@ -90,6 +101,7 @@ onmessage=function(e){
   if(m.type==='init')init().catch(function(x){postMessage({type:'fail',message:String(x&&x.message||x)});});
   else if(m.type==='start')then(function(){run=fresh(m.id,m.rate);});
   else if(m.type==='pcm'){then(function(){if(run&&run.id===m.id)return feed(run,run.rs.push(m.x));});}
-  else if(m.type==='end')then(async function(){var u=run;if(!u||u.id!==m.id)return;await feed(u,new Float32Array(12800));if(run===u){run=null;postMessage({type:'done',id:u.id,text:u.text,sec:u.heard/16000,spent:u.spent/1000});}});
+  else if(m.type==='end')then(async function(){var u=run;if(!u||u.id!==m.id)return;kept={id:u.id,all:u.all.slice(),n:u.heard};await feed(u,new Float32Array(12800));if(run===u){run=null;postMessage({type:'done',id:u.id,text:u.text,chars:chars(u),sec:u.heard/16000,spent:u.spent/1000});}});
+  else if(m.type==='koe')then(function(){var t=performance.now(),r=null;try{if(kept&&kept.id===m.id&&self.Koe)r=koe(m);}catch(x){}postMessage({type:'koe',id:m.id,r:r,ms:Math.round(performance.now()-t)});});
   else if(m.type==='drop'){if(run&&run.id===m.id)run=null;then(function(){if(run&&run.id===m.id)run=null;});}
 };

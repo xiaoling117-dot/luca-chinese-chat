@@ -42,6 +42,13 @@
   .tone{display:block;width:22px;height:8px;margin-top:2px;overflow:visible;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .tone circle{fill:currentColor;stroke:none}
   .show .win{color:#8a80c0}
+  /* 声の高さ：窓の下に一字ずつ、陸（紫）と自分（橙） */
+  .trace{display:flex;gap:4px;width:100%;padding:0 3px;border-radius:7px;margin:-5px 0 3px}
+  .trace svg{flex:0 0 calc((100% - 32px)/9);min-width:0;height:46px;overflow:visible;border-radius:4px;background:rgba(29,24,57,.62);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  .trace path{vector-effect:non-scaling-stroke}.trace .his{stroke:var(--voice);opacity:.85}.trace .own{stroke:var(--lit)}.trace .band{fill:rgba(185,167,255,.2);stroke:none}
+  .trace svg.off{box-shadow:0 0 0 1.5px var(--lit)}
+  .trace.now{background:rgba(185,167,255,.16)}
+  .key{margin:0;text-align:center;font-size:12.5px;line-height:1.6;color:var(--sub)}.key b{font-weight:600}.key .h{color:var(--voice)}.key .o{color:var(--lit)}.key .heard{display:block;margin-bottom:6px;font-size:13.5px;color:var(--text)}
   .floor.hint{background:rgba(185,167,255,.16);box-shadow:0 0 0 1.5px var(--voice)}.hint .win{color:#a79ddb}
   .win.maybe{background:#6b5638;border-color:#a98851;color:#ffe9c8}
   .win.on{background:var(--lit);border-color:#ffe8c4;color:var(--lit-ink);box-shadow:0 0 14px rgba(255,205,130,.42)}
@@ -97,9 +104,11 @@
   </section>
 
   <section id="after" hidden>
+    <p class="key" id="key" hidden></p>
     <div class="note"><div class="zh" lang="zh-CN" id="fullZh"></div><div class="py" id="fullPy"></div><div class="ja" id="fullJa"></div>
       <div class="use"><span lang="zh-CN">本来…，结果…，反而…</span>　するはずが、〜したら、かえって</div>
-      <div class="use"><span lang="zh-CN">早点</span>　「早」は三声だが、すぐ後ろの「点」も三声なので、二声のように上がって聞こえる。窓の線はその形。</div></div>
+      <div class="use"><span lang="zh-CN">早点</span>　「早」は三声だが、すぐ後ろの「点」も三声なので、二声のように上がって聞こえる。窓の線はその形。</div>
+      <div class="use"><span lang="zh-CN">反而</span>　「反」は、舌の先を上の歯ぐきにつけて終わる。日本語の「ん」のまま「而」へ続けると、fǎn が fǎng に聞こえやすい。</div></div>
     <button class="wide" id="compare" hidden>陸と自分の声を、続けて聴く</button>
     <button class="wide" id="redo">もう一度、最初から言う</button>
     <div class="month"><p id="monthText"></p><div class="days" id="days"></div></div>
@@ -222,12 +231,13 @@ function sylls(text){
   return s.map(function(c){return{c:c,p:null};});
 }
 /* gaps を渡すと、灯らなかった続きの字と、その場所で代わりに聞こえた字を入れて返す */
-function match(text,gaps){
+function match(text,gaps,where){
   var h=sylls(text),T=Array.from(TARGET),n=T.length,m=h.length,i,j,L=[];
   function same(i,j){return h[j].c===T[i]||(h[j].p&&h[j].p===TARGET_PY[i]);}
   for(i=n;i>=0;i--){L[i]=[];for(j=m;j>=0;j--)L[i][j]=(i===n||j===m)?0:same(i,j)?L[i+1][j+1]+1+(lit[i]?0:.2)+(i+1<n&&j+1<m&&same(i+1,j+1)?.01:0):Math.max(L[i+1][j],L[i][j+1]);}
   var hit=T.map(function(){return false;}),at=[];i=0;j=0;
   while(i<n&&j<m){if(same(i,j)&&L[i][j]>=L[i+1][j]&&L[i][j]>=L[i][j+1]){hit[i]=true;at[i]=j;i++;j++;}else if(L[i+1][j]>=L[i][j+1])i++;else j++;}
+  if(where)at.forEach(function(v,k){where[k]=v;});
   if(gaps){for(i=0;i<n;i++){if(hit[i])continue;for(j=i;j<n&&!hit[j];)j++;var a=i?at[i-1]+1:0,b=j<n?at[j]:m;if(b>a)gaps.push([T.slice(i,j).join(''),h.slice(a,b).map(function(x){return x.c;}).join(''),i]);i=j;}}
   /* 同じ字が二か所にある時は、まだ暗いほうに当てる（上の .2）。一字だけのまぐれ当たりは数えない（となりが灯っている時は数える） */
   return hit.map(function(x,k){return x&&!!(hit[k-1]||hit[k+1]||lit[k-1]||lit[k+1]);});
@@ -324,7 +334,7 @@ async function record(onText,onQuiet){
 /* 流れ */
 async function sit(){
   $('entry').hidden=true;$('talk').hidden=false;$('leave').hidden=false;$('after').hidden=true;$('tower').hidden=false;$('subs').hidden=false;$('subs').classList.remove('ghost');$('pair').hidden=true;mic.hidden=false;
-  room.classList.remove('warm');lit=Array.from(TARGET).map(function(){return false;});tries=0;myVoice=null;peek(false);paint();
+  room.classList.remove('warm');lit=Array.from(TARGET).map(function(){return false;});tries=0;myVoice=null;mine=[];traced=0;draw();peek(false);paint();
   turn++;var t=turn;phase='say';mic.textContent='まねて言う';mic.disabled=!Recognition;setState('');
   var half=loadHalf();if(half){lit=half;tries=1;paint();peek(true);$('lineZh').textContent='';$('lineJa').textContent='';ready('前に灯した窓が残っている。暗い窓のある段を、まるごと言って。');return;}
   var h=new Date().getHours();
@@ -355,6 +365,7 @@ async function repeat(){
     tries--;paint();if(!r.why&&IOS&&!OWN&&opened>1){phase='say';if(await lu('no_voice'))ready(DEAF);return;}if(TROUBLE[r.why]){ready(TROUBLE[r.why]);$('state').classList.add('alert');return;}
     phase='say';if(await lu('no_voice'))ready();return;
   }
+  if(OWN)trace(r.text);
   var before=count(lit);keep(r.text);if(last&&(before===0||!myVoice))myVoice=last;
   phase='say';mic.textContent='……';setState('');
   var t=turn;await wait(450);if(t!==turn)return;
@@ -384,9 +395,58 @@ async function rainByVoice(){
   if(/没|不/.test(r.text))rain('rain_no');else if(/下|雨|嗯|对|是|有|在/.test(r.text))rain('rain_yes');
   else askRain('「'+r.text+'」と聞こえた。もう一度言うか、押して答えて。');
 }
+/* 声の高さ（声調）：聞き取れた字ごとに、自分の声の高さを陸のゆっくりの声と重ねる。点数はつけない */
+var LU=/*LU*/[[0.2,-0.3,-0.8,-1,-1.2,-1.3,-1.4],[-1,-0.2,0.8,1.7,2.7,3.4,4],[0,0,-0.1,-0.1,-0.2,-0.4,-0.6],[-1.1,0.5,-0.9,-1.3,-0.6,0.5,0.6],[2,0.7,-1.1,-2.7,-3.3,-4.1,-4.2],[5.7,5.5,5.2,4.9,4.6,4.2,3.8],[1.6,-0.2,-1,-1.6,-1.9,-2.2,-1.7],[4.5,4.7,4.9,5.1,5.1,4.5,3.7],[4.2,0.3,-1.4,-2.6,-3.2,-3.7,-3.1],[7.8,7.7,7.5,7.5,7.5,7.3,7],[5.7,3.4,1.3,0.3,-0.6,-1.1,-1.1],[5.9,6,6,5.9,5.6,5.3,4.8],[3.9,3.8,3.6,3,2,1,0],[-1.9,-2.3,-3.6,-4.2,-4.8,-3.9,-1.6],[0.1,0,-0.1,-0.2,-0.4,-0.5,-0.8],[4.6,3.2,3.1,3.1,3.4,3.2,3.2],[-2.7,-3.3,-3.6,-3.8,-3.9,-3.6,-3.3],[-2.1,-1.3,-0.4,0.1,0.7,1.6,2.3],[5.7,5.9,6.1,6,5.7,5,3.7],[0.6,-0.7,-1,-1.1,-0.7,0,0.3],[0.7,0,-1.6,-3,-3.5,-3.8,-2.4],[5.4,5.3,5.2,5,4.8,4.4,3.8],[3.3,-3.5,-5.2,-5.4,-5.5,-5.6,-5.5],null]/*LU*/;
+/* 正しい文を読んだいろいろな声（機械で作った16人と陸）の、字ごとの幅（10〜90%）。同じ字でも、これくらいは人で変わる */
+var BAND=/*BAND*/[[[-2.4,0.9],[-2.6,0.9],[-2.5,0.9],[-2.5,0.8],[-2.6,0.7],[-2.5,1.7],[-2.6,2.4]],[[-2.3,3.7],[-0.2,3.6],[-0.3,5.7],[0.6,6.4],[0.2,6.5],[-2.1,7.7],[-4,6.2]],[[-3.4,5.1],[-3.6,4.9],[-3.6,3.7],[-3.4,2.2],[-1.9,1.8],[-2.6,2.9],[-2.9,3.5]],[[-3.4,5.8],[-2.5,7.4],[-2.8,8],[-2.3,7.1],[-0.6,6.5],[-1,7.4],[-1.4,6.9]],[[-2.8,5.2],[-4.3,4.9],[-6.5,2.1],[-7,0.1],[-6.8,-0.1],[-7,-0.5],[-7.7,-0.8]],[[-2.6,6],[-2.6,5.5],[-3.3,5.2],[-3.8,5],[-4.1,4.6],[-4.6,4.2],[-5,3.8]],[[-2.8,2.8],[-3.9,1.5],[-4.8,0.2],[-5.5,-0.5],[-5.5,-1.4],[-5.4,-2.2],[-6,-1.8]],[[0.1,5.2],[0.9,5.1],[1.1,6.3],[1.4,7.6],[1.7,8],[2,8],[2,6]],[[0,5.4],[0,4.6],[-1.2,4.9],[-2.1,4.4],[-2.3,3],[-2.5,2.3],[-2.6,3]],[[2.5,7.5],[3.6,7.4],[4.2,7.3],[4.3,7.4],[4.2,7.5],[4,7.3],[3.5,7]],[[4.5,6.6],[3.5,6.5],[1.7,6.1],[1.2,6],[0.8,6.2],[0.4,7.8],[0.3,7.3]],[[4.9,7.3],[5.2,7.2],[5.1,7.2],[4.8,6.7],[4.2,6.2],[3.8,5.8],[3.5,5.8]],[[2.6,5.1],[2.1,5.1],[2.1,4.6],[1.8,5.2],[1.6,5.2],[1,4.7],[0.2,4.1]],[[-1.5,4.1],[-1.6,3.2],[-2.2,3.1],[-3.2,2.2],[-4.1,0.9],[-5,0.2],[-6.7,-0.9]],[[-7.7,-1.1],[-8,-1.7],[-9.1,-1.9],[-9.6,-1.9],[-9.6,-1.9],[-9.3,-1.9],[-8.7,-1.5]],[[-8.1,5.4],[-0.5,4.5],[0.3,4.5],[1.1,4.8],[1.7,4.9],[2,4.9],[1.4,4.9]],[[-9.5,2.4],[-9.6,1.7],[-9.7,1.8],[-9.6,1.5],[-9.5,1.3],[-9.4,1],[-9.1,0.7]],[[-5.8,0.6],[-6.3,1.5],[-5.7,2.1],[-4,3.1],[-1.7,4],[0.5,6.6],[1.4,7.6]],[[2.7,8.9],[3.1,9.2],[3,9.2],[1.9,8.2],[1.2,7.8],[0.6,6.6],[0,5.9]],[[-4.2,2.1],[-3.7,1.7],[-3.2,1.3],[-3.1,1.8],[-2.7,2.3],[-1.7,2.7],[-1.1,2.7]],[[-1,3.6],[-1.1,2.7],[-2.6,3.1],[-2.9,1.6],[-3.1,0.7],[-3.8,0.4],[-5.4,3.3]],[[0.4,5.9],[-0.1,6.4],[0.5,7.3],[0.7,8],[0.6,7.6],[-1.4,7.3],[-2.9,7.1]],[[-7.7,3.3],[-8.7,0.4],[-9.1,-3.6],[-9.3,-3.4],[-9.9,-3.6],[-10.2,-4.7],[-10.1,-5.1]],[[-11.2,1.3],[-11.1,1.5],[-11.1,1.7],[-11.1,1.9],[-11.1,2.1],[-11.1,2.3],[-11.2,2.6]]]/*BAND*/;
+var mine=[],traced=0;
+function floorOf(i){return i<7?0:i<16?1:2;}
+function middle(a){a=a.slice().sort(function(x,y){return x-y;});return a.length?a[a.length>>1]:0;}
+/* 耳は声調の違う字を書き分ける（「听」を三声で言うと「挺」と書く）。読みが同じで声調だけ違う字に聞こえた時、その字と声調を返す。軽声の字は見ない。三声は、後ろも三声なら二声でもよい */
+function otherTone(i,c){
+  if(TONE[i]===5||!c||c===TARGET[i]||!window.pinyinPro)return null;
+  try{
+    var good=[TONE[i],/[ǎěǐǒǔǚ]/.test(YIN[i])?3:TONE[i]],P=window.pinyinPro.pinyin(c,{toneType:'num',type:'array',multiple:true,v:true}).filter(function(x){return x.slice(0,-1)===TARGET_PY[i];}),t=P.map(function(x){return +x.slice(-1);});
+    if(!t.length||t.some(function(x){return !x||x===5||good.indexOf(x)>=0;}))return null;
+    return{c:c,t:t[0]};
+  }catch(e){return null;}
+}
+async function trace(text){
+  var h=window.Mimi&&Mimi.heard,wavOf=last;if(!h||!wavOf)return;
+  var cs=h.chars.filter(function(c){return /^[\u3400-\u9fff]$/.test(c[0]);});if(cs.map(function(c){return c[0];}).join('')!==text.replace(/[^\u3400-\u9fff]/g,''))return;
+  var at=[],ok=match(text,null,at),hits=[];ok.forEach(function(x,i){if(x&&at[i]!==undefined)hits.push([i,cs[at[i]][1]]);});if(hits.length<2)return;
+  var my=mine;traced++;var got=await Mimi.koe(h.id,hits);if(my!==mine)return;traced--;
+  if(got)Object.keys(got).forEach(function(i){mine[i]={v:got[i].v,a:got[i].a,b:got[i].b,w:wavOf,x:otherTone(+i,cs[at[i]][0])};});
+  if(phase==='after')draw();
+}
+function spots(v,up){return v.map(function(y,i){return(4+28*i/(v.length-1)).toFixed(1)+' '+Math.max(3,Math.min(43,23-(y-up)*1.75)).toFixed(1);});}
+function curve(v,up){return'M'+spots(v,up).join('L');}
+function draw(){
+  Array.from(document.querySelectorAll('.trace')).forEach(function(x){x.remove();});var any=phase==='after'&&mine.some(function(m){return m&&m.v;});$('key').hidden=!any;if(!any)return;
+  Array.from(document.querySelectorAll('.floor')).forEach(function(fl,f){
+    var ids=[];LU.forEach(function(_,i){if(floorOf(i)===f)ids.push(i);});var his=middle([].concat.apply([],ids.map(function(i){return LU[i]||[];}))),gap=[];
+    ids.forEach(function(i){if(mine[i]&&mine[i].v&&LU[i])mine[i].v.forEach(function(y,k){gap.push(y-LU[i][k]);});});var up=middle(gap);
+    var b=document.createElement('button');b.className='trace';b.setAttribute('aria-label',(f+1)+'段目の、陸と自分の声の高さ。押すと続けて聴ける');
+    ids.forEach(function(i){var h='',w=BAND[i];if(w)h+='<path class="band" d="M'+spots(w.map(function(p){return p[1];}),his).concat(spots(w.map(function(p){return p[0];}),his).reverse()).join('L')+'Z"/>';if(LU[i])h+='<path class="his" d="'+curve(LU[i],his)+'"/>';if(mine[i]&&mine[i].v&&gap.length)h+='<path class="own" d="'+curve(mine[i].v,his+up)+'"/>';b.insertAdjacentHTML('beforeend','<svg viewBox="0 0 36 46" preserveAspectRatio="none" data-i="'+i+'"'+(mine[i]&&mine[i].x?' class="off"':'')+'>'+h+'</svg>');});
+    b.addEventListener('click',function(){both(f,b,ids);});fl.after(b);
+  });
+  var odd=[];mine.forEach(function(m,i){if(m&&m.x)odd.push('「<span lang="zh-CN">'+TARGET[i]+'</span>」が「<span lang="zh-CN">'+m.x.c+'</span>」（'+'一二三四'[m.x.t-1]+'声）');});
+  $('key').innerHTML=(odd.length?'<span class="heard">'+odd.slice(0,3).join('、')+'に聞こえた。枠の所の線を、見くらべて。枠は目安で、見落としもある。</span>':'')+'声の高さ。<b class="h">紫が陸</b>、<b class="o">橙が自分</b>。線を押すと、その句を続けて聴ける。<br>うすい帯は、いろいろな声で言った時の幅。帯の中なら、陸とずれていてもいい。';
+}
+/* その句だけ、陸 → 自分 */
+async function both(f,b,ids){
+  hush();var t=++turn,n=new Map();ids.forEach(function(i){var m=mine[i];if(m){var g=n.get(m.w)||[m.a,m.b,0];n.set(m.w,[Math.min(g[0],m.a),Math.max(g[1],m.b),g[2]+1]);}});
+  var pick=null;n.forEach(function(g,w){if(!pick||g[2]>=pick[1][2])pick=[w,g];});b.classList.add('now');await play(PARTS[f]);
+  if(t===turn&&pick){await wait(250);if(t===turn){var u=URL.createObjectURL(await cut(pick[0],pick[1][0]-.12,pick[1][1]+.2));await play(u);URL.revokeObjectURL(u);}}
+  b.classList.remove('now');
+}
+async function cut(w,a,b){
+  var d=await w.arrayBuffer(),v=new DataView(d),r=v.getUint32(24,true),n=(d.byteLength-44)/2,i=Math.max(0,Math.floor(a*r)),j=Math.min(n,Math.ceil(b*r)),h=d.slice(0,44),x=new DataView(h);
+  x.setUint32(4,36+(j-i)*2,true);x.setUint32(40,(j-i)*2,true);return new Blob([h,d.slice(44+i*2,44+j*2)],{type:'audio/wav'});
+}
 function showAfter(){
   phase='after';$('leave').hidden=true;$('after').hidden=false;$('subs').hidden=true;mic.hidden=true;$('pair').hidden=true;setState('段を押すと、その句だけ聴ける。');
-  $('fullZh').textContent=FULL.zh;$('fullPy').textContent=FULL.py;$('fullJa').textContent=FULL.ja;$('compare').hidden=!myVoice;
+  $('fullZh').textContent=FULL.zh;$('fullPy').textContent=FULL.py;$('fullJa').textContent=FULL.ja;$('compare').hidden=!myVoice;draw();
   var d=new Date(),y=d.getFullYear(),m=d.getMonth(),n=new Date(y,m+1,0).getDate(),on=0;$('days').innerHTML='';
   for(var i=1;i<=n;i++){var s=document.createElement('span'),k=new Date(y,m,i).toLocaleDateString('sv-SE');s.className='day'+(log[k]?' on':'');s.title=i+'日';if(log[k])on++;$('days').appendChild(s);}
   $('monthText').textContent=(m+1)+'月に灯った窓　'+on+'つ';
