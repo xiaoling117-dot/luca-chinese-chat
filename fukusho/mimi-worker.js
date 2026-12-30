@@ -81,7 +81,7 @@ async function feed(u,pcm){
 /* 字ごとの、聞こえた時刻（秒）。部品の頭の印（▁）で字に分ける */
 function chars(u){var a=[];u.ids.forEach(function(id,i){if(TOK[id][0]==='\u2581'||!a.length)a.push([[],u.at[i]]);a[a.length-1][0].push(id);});return a.map(function(c){return[words(c[0]),c[1]];}).filter(function(c){return c[0];});}
 /* 声の高さを線にする部品（koe.js）。言い終わった声を一つだけ覚えておき、頼まれた時に計算する。部品が読めなくても、聞き取りは動く */
-var kept=null;try{importScripts('koe.js');}catch(e){}
+var kept=null;try{importScripts('koe.js'+self.location.search);}catch(e){}
 function koe(m){
   var x=new Float32Array(kept.n),o=0;kept.all.forEach(function(p){x.set(p,o);o+=p.length;});
   var n=Math.floor((x.length+80)/160),f=new Float32Array(n*80),y=new Float32Array(400);

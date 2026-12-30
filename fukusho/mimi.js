@@ -7,7 +7,7 @@ Mimi.supported=!!(window.Worker&&window.WebAssembly&&navigator.mediaDevices&&nav
 Mimi.load=function(base){
   if(Mimi.loading)return Mimi.loading;
   return Mimi.loading=new Promise(function(done,fail){
-    var t0=Date.now();worker=new Worker(base+'mimi-worker.js');
+    var t0=Date.now();worker=new Worker(base+'mimi-worker.js'+(Mimi.v?'?v='+Mimi.v:''));
     worker.onerror=function(e){Mimi.failed=e.message||'worker';say('聞き取りの部品が動かない '+Mimi.failed);fail(new Error(Mimi.failed));};
     worker.onmessage=function(e){
       var m=e.data;

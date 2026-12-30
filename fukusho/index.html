@@ -155,6 +155,8 @@ var $=function(id){return document.getElementById(id);}, room=$('room'), mic=$('
 var Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 /* ?mimi を付けると、ブラウザの聞き取りの代わりに、ページの中で動く聞き取り（mimi.js）を使う */
 var OWN=/[?&]mimi/.test(location.search);
+/* 部品（mimi.js・mimi-worker.js・koe.js）を直したら、ここを変える。端末に残った古い部品と混ざらないようにするため */
+var EDITION='20261230b';
 var slowing=false,lit=[],tries=0,phase='entry',turn=0,sound=null,ear=null,myVoice=null;
 
 /* 記録（公開中のアプリの保存とは別の名前） */
@@ -248,6 +250,22 @@ function judge(text,gaps){
   if(said&&text.indexOf(said)!==0){var w=match(text);m=m.map(function(x,i){return x||w[i];});}
   return m;
 }
+/* 口の形の一言。[お手本の字の番号, 聞こえた読み（声調なし）, 直し方]。日本語の音のまま言うと起こりやすい聞き違いだけ */
+var MOUTH=[
+  [14,/^(you|yi|wei)$/,'「雨」は、口笛の形に唇をすぼめたまま「イ」。'],
+  [16,/^(fang|feng)$/,'「反」は、舌の先を上の歯ぐきにつけて終わる。'],
+  [15,/^x/,'「声」は、舌の先を上へそらせて sh。平らだと x に聞こえる。'],
+  [5,/^x/,'「睡」は、舌の先を上へそらせて sh。平らだと x に聞こえる。'],
+  [21,/^j/,'「清」は、息を強く出す。弱いと j に聞こえる。'],
+  [9,/^d/,'「听」は、息を強く出す。弱いと d に聞こえる。']
+];
+/* gaps＝言ったのに別の字に聞こえた所。それに合う一言を一つだけ返す。三回言っても暗い時は、聞こえた字がはっきりしなくても出す */
+function mouth(gaps,dark){
+  for(var n=0;n<gaps.length;n++){var g=gaps[n],h=sylls(g[1]),w=Array.from(g[0]);
+    for(var k=0;k<w.length;k++)for(var q=0;q<MOUTH.length;q++)if(MOUTH[q][0]===g[2]+k&&(h.length===w.length?[h[k]]:h).some(function(x){return x&&x.p&&MOUTH[q][1].test(x.p);}))return MOUTH[q][2];}
+  if(tries>=3)for(q=0;q<MOUTH.length;q++)if(dark.indexOf(MOUTH[q][0])>=0)return MOUTH[q][2];
+  return'';
+}
 function count(a){return a.filter(Boolean).length;}
 /* onLive＝マイクが本当に開いた時に呼ぶ。途中で聞き取りが切れても（iPhone は間が空くと自分で終わる）、続きを聞き直してつなぐ */
 var QUIET=3200,MORE=8000,said='',opened=0,IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
@@ -317,7 +335,7 @@ var last=null;
 var NOTE=/[?&]log/.test(location.search)?document.body.appendChild(document.createElement('pre')):null,noteAt=Date.now();
 if(NOTE)NOTE.style.cssText='position:fixed;left:0;right:0;top:0;overflow:hidden;margin:0;padding:6px 8px;background:rgba(0,0,0,.72);color:#9fe6b0;font-size:10px;line-height:1.35;white-space:pre-wrap;z-index:9;pointer-events:none';
 var notes=[];function note(x){if(NOTE){var s=((Date.now()-noteAt)/1000).toFixed(1)+' '+x,l=notes.length-1;if(l>=0&&/聞こえた/.test(x)&&/聞こえた/.test(notes[l]))notes[l]=s;else notes.push(s);NOTE.textContent=notes.slice(-8).join('\n');}}
-if(NOTE)note((navigator.userAgent.match(/Version\/[\d.]+|Chrome\/\d+/)||[''])[0]);
+if(NOTE)note('版 '+EDITION+' '+(navigator.userAgent.match(/Version\/[\d.]+|Chrome\/\d+/)||[''])[0]);
 if(NOTE)['touchstart','touchend','touchcancel','click'].forEach(function(k){document.addEventListener(k,function(e){var b=e.target.closest&&e.target.closest('button');note(k+' '+(b?b.id||'段':e.target.nodeName)+' '+phase+(ear?' 耳あり':'')+(b&&b.disabled?' 押せない状態':''));},{capture:true,passive:true});});
 var DEAF='iPhone の聞き取りが止まったらしい。Safari をアプリごと閉じて開き直すと、灯りはそのままで続きから言える。';
 var TROUBLE={'not-allowed':'マイクが許可されていません。アドレス欄の左の印から、マイクを許可してください。','service-not-allowed':'このブラウザでは声の聞き取りが使えません。Chrome で開いてください。',
@@ -342,7 +360,7 @@ async function sit(){
   await wait(700);if(t===turn)model('main');
 }
 async function repeat(){
-  phase='rec';tries++;said='';var heard='',added=false,floors=document.querySelectorAll('.floor');
+  phase='rec';tries++;said='';var heard='',tip='',added=false,floors=document.querySelectorAll('.floor');
   function dim(){floors.forEach(function(f){f.classList.remove('hint');});}
   /* ここまでに言えた字を決めて、聞き違えた所を覚える */
   function keep(text){
@@ -350,6 +368,7 @@ async function repeat(){
     /* 言ったのに別の字に聞こえた所は「抜けた」とは言わず、どう聞こえたかを見せる（長すぎる物・まだ言っていない所は出さない） */
     gaps=gaps.filter(function(g){return g[0].length<=4&&Math.abs(g[0].length-g[1].length)<=2&&!lit[g[2]]&&!Array.from(g[0]).every(function(c){return '的了着'.indexOf(c)>=0;});}).slice(0,2);
     if(gaps.length)heard=gaps.map(function(g){return '「'+g[0]+'」が「'+g[1]+'」';}).join('、')+'に聞こえた。';
+    tip=mouth(gaps,rest())||tip;
   }
   function rest(){var d=[];lit.forEach(function(x,i){if(!x)d.push(i);});return d;}
   function enough(d){return d.length<=2&&d.every(function(i){return '的了着'.indexOf(TARGET[i])>=0;});}
@@ -376,7 +395,7 @@ async function repeat(){
   var miss=[0,0,0];dark.forEach(function(i){miss[i<7?0:i<16?1:2]++;});var f=miss.indexOf(Math.max.apply(null,miss));
   if(!await lu(heard?'miss_heard':['miss_a','miss_b','miss_c'][f]))return;
   await wait(250);if(t!==turn)return;
-  var fl=document.querySelectorAll('.floor')[f];fl.classList.add('now');await play(PARTS[f]);fl.classList.remove('now');if(t===turn)ready(heard?heard+'段を押すと、もう一度聴ける。':'');
+  var fl=document.querySelectorAll('.floor')[f];fl.classList.add('now');await play(PARTS[f]);fl.classList.remove('now');if(t===turn)ready(tip?heard+tip:heard?heard+'段を押すと、もう一度聴ける。':'');
 }
 async function finishLine(name){
   phase='rain';keepToday();try{localStorage.removeItem(HALF);}catch(e){}peek(true);room.classList.add('warm');$('subs').hidden=true;mic.disabled=true;
@@ -412,9 +431,9 @@ function otherTone(i,c){
   }catch(e){return null;}
 }
 async function trace(text){
-  var h=window.Mimi&&Mimi.heard,wavOf=last;if(!h||!wavOf)return;
-  var cs=h.chars.filter(function(c){return /^[\u3400-\u9fff]$/.test(c[0]);});if(cs.map(function(c){return c[0];}).join('')!==text.replace(/[^\u3400-\u9fff]/g,''))return;
-  var at=[],ok=match(text,null,at),hits=[];ok.forEach(function(x,i){if(x&&at[i]!==undefined)hits.push([i,cs[at[i]][1]]);});if(hits.length<2)return;
+  var h=window.Mimi&&Mimi.heard,wavOf=last;if(!h||!wavOf){note('声の線：録音がない');return;}
+  var cs=h.chars.filter(function(c){return /^[\u3400-\u9fff]$/.test(c[0]);});if(cs.map(function(c){return c[0];}).join('')!==text.replace(/[^\u3400-\u9fff]/g,'')){note('声の線：字がそろわない');return;}
+  var at=[],ok=match(text,null,at),hits=[];ok.forEach(function(x,i){if(x&&at[i]!==undefined)hits.push([i,cs[at[i]][1]]);});if(hits.length<2){note('声の線：合う字が少ない');return;}
   var my=mine;traced++;var got=await Mimi.koe(h.id,hits);if(my!==mine)return;traced--;
   if(got)Object.keys(got).forEach(function(i){mine[i]={v:got[i].v,a:got[i].a,b:got[i].b,w:wavOf,x:otherTone(+i,cs[at[i]][0])};});
   if(phase==='after')draw();
@@ -483,8 +502,8 @@ if(OWN)(function(){
   var go=$('sit'),sc=document.createElement('script');go.disabled=true;go.textContent='聞き取りの準備……';
   var memo=document.createElement('p');memo.style.margin='12px 0 0';memo.textContent='声はこの端末の中だけで聞き取り、外へは送らない。はじめて開く時だけ約41MBを読み込む（Wi-Fi がおすすめ）。';go.after(memo);
   function off(x){note('ページの中の聞き取りは使えない：'+x);OWN=false;if(window.Mimi)Mimi.onprogress=null;memo.remove();go.disabled=false;go.textContent='となりに座る（いつもの聞き取り）';}
-  sc.src='mimi.js';sc.onerror=function(){off('読み込めない');};
-  sc.onload=function(){if(!Mimi.supported){off('この端末では動かない');return;}Mimi.log=note;Mimi.onprogress=function(p){go.textContent=p<100?'聞き取りの準備 '+p+'%':'もう少し……';};
+  sc.src='mimi.js?v='+EDITION;sc.onerror=function(){off('読み込めない');};
+  sc.onload=function(){if(!Mimi.supported){off('この端末では動かない');return;}Mimi.log=note;Mimi.v=EDITION;Mimi.onprogress=function(p){go.textContent=p<100?'聞き取りの準備 '+p+'%':'もう少し……';};
     Mimi.load('').then(function(){Recognition=Mimi.Ear;go.disabled=false;go.textContent='となりに座る';},function(e){off(e.message);});};
   document.head.appendChild(sc);
 })();
