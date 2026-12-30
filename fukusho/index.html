@@ -144,6 +144,8 @@ var SAY={
 };
 var $=function(id){return document.getElementById(id);}, room=$('room'), mic=$('mic');
 var Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+/* ?mimi を付けると、ブラウザの聞き取りの代わりに、ページの中で動く聞き取り（mimi.js）を使う */
+var OWN=/[?&]mimi/.test(location.search);
 var slowing=false,lit=[],tries=0,phase='entry',turn=0,sound=null,ear=null,myVoice=null;
 
 /* 記録（公開中のアプリの保存とは別の名前） */
@@ -174,8 +176,8 @@ function fetchClip(name){fetch('audio/'+name+'.mp3').then(function(r){if(r.ok)re
 function play(src){
   return new Promise(function(done){
     if(sound){var old=sound;sound=null;old.end();}
-    var named=typeof src==='string',a=named?voice:src,over=false,me={a:a,name:named?src:'',end:end};
-    if(named)voice.src=urls[src]||'audio/'+src+'.mp3';
+    var named=typeof src==='string',a=named?voice:src,over=false,own=named&&src.indexOf('blob:')===0,me={a:a,name:named?src:'',end:end};
+    if(named)voice.src=own?src:urls[src]||'audio/'+src+'.mp3';
     function end(){if(over)return;over=true;a.removeEventListener('ended',end);a.removeEventListener('error',end);if(sound===me)sound=null;done();}
     a.addEventListener('ended',end);a.addEventListener('error',end);sound=me;
     var p=a.play();if(p)p.catch(end);
@@ -245,9 +247,9 @@ function speaker(type){if(!IOS||!navigator.audioSession)return;try{navigator.aud
 function listen(onText,onLive,onQuiet){
   return new Promise(function(done){
     var r=null,running=false,base='',text='',timer=null,limit=null,over=false,why='',stopping=false,again=0,t0=Date.now(),live=false;
-    var me=ear={stop:function(){stopping=true;clearTimeout(timer);if(!running){finish();return;}try{r.stop();}catch(e){finish();}setTimeout(function(){if(over)return;try{r.abort();}catch(e){}finish();},2500);},
+    var me=ear={stop:function(){stopping=true;clearTimeout(timer);if(!running){finish();return;}try{r.stop();}catch(e){finish();}setTimeout(function(){if(over)return;try{r.abort();}catch(e){}finish();},OWN?9000:2500);},
       drop:function(){why='dropped';stopping=true;try{r.abort();}catch(e){}try{r.stop();}catch(e){}finish();}};
-    function finish(){if(over)return;over=true;clearTimeout(timer);clearTimeout(limit);clearTimeout(slowLive);if(ear===me)ear=null;closeMic().then(function(){speaker('playback');done({text:text,why:why});});}
+    function finish(){if(over)return;over=true;clearTimeout(timer);clearTimeout(limit);clearTimeout(slowLive);if(ear===me)ear=null;closeMic().then(function(){mic.style.removeProperty('--level');if(OWN&&window.Mimi){last=Mimi.last;Mimi.last=null;}speaker('playback');done({text:text,why:why});});}
     function goLive(){if(live||over)return;live=true;if(onLive)onLive();}
     var slowLive=setTimeout(goLive,1500);
     function quiet(){if(over||stopping)return;if(onQuiet&&onQuiet(text)){note('言い足しを待つ');timer=setTimeout(me.stop,MORE);}else me.stop();}
@@ -256,6 +258,7 @@ function listen(onText,onLive,onQuiet){
       r=new Recognition();r.lang='zh-CN';r.interimResults=true;r.continuous=true;r.maxAlternatives=3;running=true;
       note('開く'+(again?'（つなぎ直し'+again+'）':''));
       r.onaudiostart=function(){note('マイク開いた');goLive();};
+      if(OWN)r.onlevel=function(p){mic.style.setProperty('--level',Math.min(1,p*3).toFixed(2));};
       r.onresult=function(ev){
         if(over)return;goLive();
         var b=base;
@@ -283,7 +286,7 @@ function listen(onText,onLive,onQuiet){
 /* 自分の声を手元に残す（このページを閉じると消える）。同時に使えない端末では、残さずに進む */
 var tape=null;
 async function openMic(){
-  if(/Android|iPhone|iPad/i.test(navigator.userAgent)||!navigator.mediaDevices||!window.MediaRecorder)return;
+  if(OWN||/Android|iPhone|iPad/i.test(navigator.userAgent)||!navigator.mediaDevices||!window.MediaRecorder)return;
   var my=tape={chunks:[],closed:false};
   try{
     var s=await navigator.mediaDevices.getUserMedia({audio:true});
@@ -349,7 +352,7 @@ async function repeat(){
   dim();
   if(!r){paint();return;}
   if(!r.text){
-    tries--;paint();if(!r.why&&IOS&&opened>1){phase='say';if(await lu('no_voice'))ready(DEAF);return;}if(TROUBLE[r.why]){ready(TROUBLE[r.why]);$('state').classList.add('alert');return;}
+    tries--;paint();if(!r.why&&IOS&&!OWN&&opened>1){phase='say';if(await lu('no_voice'))ready(DEAF);return;}if(TROUBLE[r.why]){ready(TROUBLE[r.why]);$('state').classList.add('alert');return;}
     phase='say';if(await lu('no_voice'))ready();return;
   }
   var before=count(lit);keep(r.text);if(last&&(before===0||!myVoice))myVoice=last;
@@ -369,7 +372,7 @@ async function finishLine(name){
   if(!await lu(name))return;var t=turn;await wait(900);if(t!==turn)return;
   if(!await lu('ask_rain'))return;askRain();
 }
-function askRain(text){phase='rain';$('pair').hidden=false;mic.hidden=IOS;mic.disabled=!Recognition;mic.textContent='声で答える';setState(text||(IOS?'':'声で答えても、押して答えてもいい。'));}
+function askRain(text){phase='rain';$('pair').hidden=false;mic.hidden=IOS&&!OWN;mic.disabled=!Recognition;mic.textContent='声で答える';setState(text||(IOS&&!OWN?'':'声で答えても、押して答えてもいい。'));}
 async function rain(ans){
   hush();turn++;phase='bye';$('pair').hidden=true;mic.hidden=true;setState('');
   if(!await lu(ans))return;var t=turn;await wait(1100);if(t!==turn)return;
@@ -391,7 +394,7 @@ function showAfter(){
 async function compare(){
   if($('compare').textContent==='止める'){turn++;hush();$('compare').textContent='陸と自分の声を、続けて聴く';return;}
   var t=++turn;$('compare').textContent='止める';await play('main');if(t===turn)await wait(350);
-  if(t===turn){var u=URL.createObjectURL(myVoice);await play(new Audio(u));URL.revokeObjectURL(u);}
+  if(t===turn){var u=URL.createObjectURL(myVoice);await play(u);URL.revokeObjectURL(u);}
   if(t===turn)$('compare').textContent='陸と自分の声を、続けて聴く';
 }
 async function leave(){
@@ -416,6 +419,15 @@ function release(){if(ear)ear.drop();closeMic();hush();}
 window.addEventListener('pagehide',release);window.addEventListener('beforeunload',release);
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&ear){ear.drop();turn++;paint();if(phase==='rec'){mic.classList.remove('rec');$('subs').classList.remove('ghost');ready();}else if(phase==='rec2'){mic.classList.remove('rec');$('subs').hidden=true;askRain();}}});
 Object.keys(SAY).concat(['main'],PARTS,WORD_CLIPS).forEach(fetchClip);
+if(OWN)(function(){
+  var go=$('sit'),sc=document.createElement('script');go.disabled=true;go.textContent='聞き取りの準備……';
+  var memo=document.createElement('p');memo.style.margin='12px 0 0';memo.textContent='声はこの端末の中だけで聞き取り、外へは送らない。はじめて開く時だけ約41MBを読み込む（Wi-Fi がおすすめ）。';go.after(memo);
+  function off(x){note('ページの中の聞き取りは使えない：'+x);OWN=false;if(window.Mimi)Mimi.onprogress=null;memo.remove();go.disabled=false;go.textContent='となりに座る（いつもの聞き取り）';}
+  sc.src='mimi.js';sc.onerror=function(){off('読み込めない');};
+  sc.onload=function(){if(!Mimi.supported){off('この端末では動かない');return;}Mimi.log=note;Mimi.onprogress=function(p){go.textContent=p<100?'聞き取りの準備 '+p+'%':'もう少し……';};
+    Mimi.load('').then(function(){Recognition=Mimi.Ear;go.disabled=false;go.textContent='となりに座る';},function(e){off(e.message);});};
+  document.head.appendChild(sc);
+})();
 })();
 </script>
 </body>

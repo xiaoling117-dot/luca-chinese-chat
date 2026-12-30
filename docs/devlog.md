@@ -10,6 +10,7 @@
 - `fukusho/`：iPhone で「灯っていないところを言う」が押せないという報告への対応。マイクのボタンは指を離した時（`touchend`）にも受け取り、二度押しの拡大を止めた。`?log` の記録はボタンにかぶらない画面の上へ移し、押した記録も出す。言ったのに別の字に聞こえた所は「抜けた」と言わず、「听」が「定」に聞こえた、のように見せる（陸の一言 `audio/miss_heard.mp3` を追加）。
 - `fukusho/`：iPhone で二回目の聞き取りが空で返る問題への対応。iOS 27 の Safari で二回目からの聞き取りが止まる不具合の報告がある（WebKit bug 321436、未解決）。聞き取りを一回で閉じず、暗い窓の残る段の字を見せて、そのまま言い足せるようにした。何も聞こえない時は12秒で閉じ、iPhone の二回目以降なら待つ・開き直すの案内を出す。雨の問いは iPhone では押して答える。ボタンの字は「暗い窓のある段を言う」（一字だけでは聞き取りが返らないため）。
 - `fukusho/`：iPhone で、聞き取りの後に陸の声が小さくなることへの対応（`navigator.audioSession` を、聞き取りの後は `playback`、聞き取る前は `auto` にする）。途中の灯りをその日のうちは残し（`localStorage` の `lu_fukusho_shisaku_tochu`）、Safari を開き直しても続きから言えるようにした。
+- `fukusho/?mimi`（試し）：Safari の聞き取りの代わりに、ページの中で動く聞き取りを使う。`fukusho/mimi.js`（SpeechRecognition と同じ呼び方の口）と `fukusho/mimi-worker.js`（別の糸で特徴の計算とモデル）。モデルは sherpa-onnx の streaming zipformer small ctc zh int8（26MB、Apache-2.0、Hugging Face）、動かす部品は onnxruntime-web 1.31.1（15MB、MIT、jsDelivr）。どちらも照合値を確かめ、二回目からは端末に残した物を使う。サーバーは使わず、声は外へ送らない。使えない時はいつもの聞き取りに戻る。`?mimi` を付けない時の動きは変えていない。
 - `hskk.html`：外から読み込む部品に照合の印（SRI）を付け、配布元の原本 `dist/index.js` に替えた。
 
 ## 2026-12-30（Claude Code）
