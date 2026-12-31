@@ -86,7 +86,7 @@ function koe(m){
   var x=new Float32Array(kept.n),o=0;kept.all.forEach(function(p){x.set(p,o);o+=p.length;});
   var n=Math.floor((x.length+80)/160),f=new Float32Array(n*80),y=new Float32Array(400);
   for(var i=0;i<n;i++){for(var k=0;k<400;k++){var p=i*160-120+k;y[k]=p>=0&&p<x.length?x[p]:0;}frame(y,0,f,i*80);}
-  return Koe.curves(x,f,m.hits);
+  return Koe.curves(x,f,m.hits,m.q);
 }
 function then(f){job=job.then(f).catch(function(e){postMessage({type:'error',message:String(e&&e.message||e)});});}
 async function init(){

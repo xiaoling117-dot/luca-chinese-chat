@@ -66,7 +66,7 @@ Ear.prototype.abort=function(){if(this._over)return;this._close();worker.postMes
 Ear.prototype._fail=function(w){if(this._over)return;this._close();worker.postMessage({type:'drop',id:this._id});if(this.onerror)this.onerror({error:w});this._finish();};
 Ear.prototype._close=function(){try{if(this._src)this._src.disconnect();if(this._node)this._node.disconnect();}catch(e){}this._src=null;if(this._stream)this._stream.getTracks().forEach(function(t){t.onended=null;t.stop();});this._stream=null;if(ctx&&ctx.state==='running')ctx.suspend().catch(function(){});};
 Ear.prototype._finish=function(){if(this._over)return;this._over=true;if(now===this)now=null;if(this.onend)this.onend();};
-/* 最後に言った声の高さ。hits＝[[お手本の字の番号, 聞こえた秒]] → {番号:{a:始まり秒,b:終わり秒,v:7点の高さ（半音）か null}} */
-Mimi.koe=function(id,hits){return new Promise(function(done){asked[id]=done;worker.postMessage({type:'koe',id:id,hits:hits});setTimeout(function(){if(asked[id]){delete asked[id];done(null);}},8000);});};
+/* 最後に言った声の高さ。hits＝[[お手本の字の番号, 聞こえた秒]]、q＝何番目の一言 → {番号:{a:始まり秒,b:終わり秒,v:7点の高さ（半音）か null}} */
+Mimi.koe=function(id,hits,q){return new Promise(function(done){asked[id]=done;worker.postMessage({type:'koe',id:id,hits:hits,q:q});setTimeout(function(){if(asked[id]){delete asked[id];done(null);}},8000);});};
 Mimi.Ear=Ear;
 })();

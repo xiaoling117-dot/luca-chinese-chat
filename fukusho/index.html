@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>となりで、一言（復唱の試作）｜陸</title>
+<title>となりで、一言｜陸</title>
 <link rel="icon" type="image/svg+xml" href="../assets/images/favicon.svg">
 <style>
   :root{--night:#0b0920;--off:#1d1839;--edge:#3b3468;--lit:#ffd79a;--lit-ink:#33200a;--voice:#b9a7ff;--text:#efeaff;--sub:#aaa1cf;
@@ -74,6 +74,9 @@
   .days{display:grid;grid-template-columns:repeat(16,1fr);gap:3px}
   .day{height:12px;border-radius:2px;background:var(--off);border:1px solid var(--edge)}.day.on{background:var(--lit);border-color:#ffe8c4;box-shadow:0 0 7px rgba(255,205,130,.5)}
   .entry{margin:auto 0 18px;text-align:center}.entry p{margin:0 0 14px;font-size:13.5px;line-height:1.75;color:var(--sub)}
+  .entry .which{margin:0 0 4px;color:var(--lit);font-size:13px;letter-spacing:.08em}
+  .past{margin-top:14px}.past p{margin:0 0 6px;font-size:12px;color:var(--sub)}
+  .past button{display:block;width:100%;min-height:44px;margin-top:6px;padding:8px 14px;border-radius:12px;border:1px solid var(--edge);background:rgba(29,24,57,.75);font-size:14.5px;line-height:1.5;text-align:left}.past button:hover{border-color:var(--voice)}
   .entry h1{margin:0 0 6px;font-size:22px;letter-spacing:.06em}
   @media(max-height:640px){.lu{height:26dvh}.line{min-height:52px}.win{height:46px}.han{font-size:17px;line-height:20px}}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -85,6 +88,7 @@
 
   <section class="entry" id="entry">
     <h1>となりで、一言</h1>
+    <p class="which" id="which"></p>
     <p>陸が言ったことを、まねて言う。<br>言えた字の窓に、灯りがつく。</p>
     <button class="main" id="sit">となりに座る</button>
   </section>
@@ -94,8 +98,8 @@
     <div class="tower" id="tower"></div>
     <div class="state" id="state" role="status"></div>
     <div class="pair" id="pair" hidden>
-      <button id="yes" lang="zh-CN">嗯，在下。<small>うん、降ってる</small></button>
-      <button id="no" lang="zh-CN">没下。<small>降ってない</small></button>
+      <button id="yes" lang="zh-CN"></button>
+      <button id="no" lang="zh-CN"></button>
     </div>
     <button class="main" id="mic">まねて言う</button>
     <div class="subs" id="subs">
@@ -106,32 +110,24 @@
   <section id="after" hidden>
     <p class="key" id="left" hidden></p>
     <p class="key" id="key" hidden></p>
-    <div class="note"><div class="zh" lang="zh-CN" id="fullZh"></div><div class="py" id="fullPy"></div><div class="ja" id="fullJa"></div>
-      <div class="use"><span lang="zh-CN">本来…，结果…，反而…</span>　するはずが、〜したら、かえって</div>
-      <div class="use"><span lang="zh-CN">早点</span>　「早」は三声だが、すぐ後ろの「点」も三声なので、二声のように上がって聞こえる。窓の線はその形。</div>
-      <div class="use"><span lang="zh-CN">反而</span>　「反」は、舌の先を上の歯ぐきにつけて終わる。日本語の「ん」のまま「而」へ続けると、fǎn が fǎng に聞こえやすい。</div></div>
+    <div class="note"><div class="zh" lang="zh-CN" id="fullZh"></div><div class="py" id="fullPy"></div><div class="ja" id="fullJa"></div><div id="uses"></div></div>
     <button class="wide" id="compare" hidden>陸と自分の声を、続けて聴く</button>
     <button class="wide" id="redo">もう一度、最初から言う</button>
+    <div class="past" id="past" hidden><p>前の一言</p><div id="pastList"></div></div>
     <div class="month"><p id="monthText"></p><div class="days" id="days"></div></div>
   </section>
   <button class="leave" id="leave" hidden>今日はここまで</button>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.js" integrity="sha384-Mh/hPt6f6/FyxC9q47MC2CWfdGJGX0kxu06eJ5ApIsK7IccBAQZXUQCnOdqeAmY3" crossorigin="anonymous"></script>
+<script src="mondai.js?v=20261231a"></script>
 <script>
 (function(){
 'use strict';
-var FLOORS=['本来想早点睡的','结果听着外面的雨声','反而越来越清醒了'], PARTS=['part_a','part_b','part_c'];
-var TARGET=FLOORS.join('');
-/* 読みは字のとおり、線は耳に聞こえるとおり（「早」は後ろも三声なので二声のように上がる）。5＝軽声 */
-var YIN='běn lái xiǎng zǎo diǎn shuì de jié guǒ tīng zhe wài mian de yǔ shēng fǎn ér yuè lái yuè qīng xǐng le'.split(' ');
-var TONE='323234523154553132424135'.split('').map(Number);
+/* 一晩に一言。いまの一言の中身は openWord(番号) で入れ替える。中身は mondai.js */
+var Q,FLOORS,PARTS,TARGET,TARGET_PY,YIN,TONE,WORDS,WORD_CLIPS,MOUTH,LU,BAND;
+/* 声調の印。YIN は字の本来の読み、TONE は耳に聞こえるとおり（三声が続く時、前の字は二声のように上がる）。5＝軽声 */
 var LINE={1:'<path d="M2 2H20"/>',2:'<path d="M2 7L20 1"/>',3:'<path d="M2 2.5L9 7L20 1.5"/>',4:'<path d="M2 1L20 7"/>',5:'<circle cx="11" cy="4" r="1.7"/>'};
-/* 「ゆっくり」は単語ごとに録った声を、間を置いてつなぐ。[始まりの字, 終わりの字の次] */
-var WORDS=[[0,2],[2,5],[5,7],[7,9],[9,11],[11,14],[14,16],[16,18],[18,21],[21,24]],WORD_CLIPS=WORDS.map(function(_,i){return 'w0'+i;});
-var FULL={zh:'本来想早点睡的，结果听着外面的雨声，反而越来越清醒了。',py:'běnlái xiǎng zǎodiǎn shuì de, jiéguǒ tīngzhe wàimian de yǔshēng, fǎn’ér yuèláiyuè qīngxǐng le.',
-  ja:'早く寝るつもりだったのに、外の雨の音を聴いていたら、かえって目が冴えてきた。'};
-var TARGET_PY='ben lai xiang zao dian shui de jie guo ting zhe wai mian de yu sheng fan er yue lai yue qing xing le'.split(' ');
 var SAY={
   open_night:['还没睡？……那就一句。跟我说。','まだ起きてたのか。……じゃあ、一言だけ。俺のあとについて。'],
   open_morning:['这么早。……我还没睡呢。来，一句。','早いな。……俺は、まだ寝てない。ほら、一言。'],
@@ -146,9 +142,6 @@ var SAY={
   miss_heard:['这几个字没听清。……再听一遍。','この何文字か、よく聞き取れなかった。……もう一度聴いて。'],
   miss_many:['不急。我慢点说。','急がなくていい。ゆっくり言うから。'],
   no_voice:['没听见。……靠近一点。','聞こえなかった。……もう少し、こっち。'],
-  ask_rain:['你那边，也在下雨吗？','そっちも、雨、降ってるか？'],
-  rain_yes:['那就一起听吧。','じゃあ、一緒に聴こう。'],
-  rain_no:['那我这边的，分你一半。','なら、俺のほうの雨を、半分やる。'],
   bye:['明天再来。……就一句。','明日も来い。……一言だけでいい。'],
   leave:['要走？……行。来了就行。','行くのか。……うん。来てくれただけでいい。']
 };
@@ -156,8 +149,8 @@ var $=function(id){return document.getElementById(id);}, room=$('room'), mic=$('
 var Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 /* ?mimi を付けると、ブラウザの聞き取りの代わりに、ページの中で動く聞き取り（mimi.js）を使う */
 var OWN=/[?&]mimi/.test(location.search);
-/* 部品（mimi.js・mimi-worker.js・koe.js）を直したら、ここを変える。端末に残った古い部品と混ざらないようにするため */
-var EDITION='20261230c';
+/* 部品（mimi.js・mimi-worker.js・koe.js・mondai.js）を直したら、ここと、上の mondai.js?v= の二つを変える。端末に残った古い部品と混ざらないようにするため */
+var EDITION='20261231a';
 var slowing=false,lit=[],tries=0,phase='entry',turn=0,sound=null,ear=null,myVoice=null;
 
 /* 記録（公開中のアプリの保存とは別の名前） */
@@ -167,24 +160,38 @@ function keepToday(){log[today()]=(log[today()]||0)+1;try{localStorage.setItem(K
 
 /* 途中の灯り：Safari を閉じて開き直しても、その日のうちは続きから言える */
 var HALF=KEY+'_tochu';
-function keepHalf(){try{if(lit.some(Boolean)&&!lit.every(Boolean))localStorage.setItem(HALF,JSON.stringify({day:today(),lit:lit.map(Number).join('')}));else localStorage.removeItem(HALF);}catch(e){}}
-function loadHalf(){try{var h=JSON.parse(localStorage.getItem(HALF));return h&&h.day===today()&&h.lit.length===TARGET.length&&/1/.test(h.lit)?h.lit.split('').map(function(x){return x==='1';}):null;}catch(e){return null;}}
+function keepHalf(){try{if(lit.some(Boolean)&&!lit.every(Boolean))localStorage.setItem(HALF,JSON.stringify({day:today(),n:Q.n,lit:lit.map(Number).join('')}));else localStorage.removeItem(HALF);}catch(e){}}
+function loadHalf(){try{var h=JSON.parse(localStorage.getItem(HALF));return h&&h.day===today()&&(h.n||1)===Q.n&&h.lit.length===TARGET.length&&/1/.test(h.lit)?h.lit.split('').map(function(x){return x==='1';}):null;}catch(e){return null;}}
 
+/* 灯した日の数だけ、次の一言へ進む。八つ終わったら、また一つ目から。その日のうちは同じ一言。?q=3 のように番号でも開ける */
+var KAZU=['一つ','二つ','三つ','四つ','五つ','六つ','七つ','八つ'];
+function daysBefore(){return Object.keys(log).filter(function(k){return k!==today();}).length;}
+function tonight(){var m=location.search.match(/[?&]q=([1-8])(?!\d)/);return m?m[1]-1:daysBefore()%MONDAI.length;}
 /* 窓 */
-var wins=[];
-FLOORS.forEach(function(words,f){
-  var b=document.createElement('button');b.className='floor';b.setAttribute('aria-label',(f+1)+'段目だけ聴く');
-  Array.from(words).forEach(function(c){var w=document.createElement('span');w.className='win';w.lang='zh-CN';w.setAttribute('aria-hidden','true');var k=wins.length;w.innerHTML='<span class="han">'+c+'</span><span class="yin">'+YIN[k]+'</span><svg class="tone" viewBox="0 0 22 8">'+LINE[TONE[k]]+'</svg>';b.appendChild(w);wins.push(w);});
-  b.addEventListener('click',function(){if(phase!=='say'&&phase!=='after')return;hush();var t=++turn;b.classList.add('now');play(PARTS[f]).then(function(){b.classList.remove('now');if(t===turn&&phase==='say')ready();});});
-  $('tower').appendChild(b);
-});
+var wins=[],opened_on='';
+function openWord(k){
+  opened_on=today();Q=MONDAI[k];FLOORS=Q.floors;PARTS=Q.parts;TARGET=FLOORS.join('');YIN=Q.yin.split(' ');TONE=Q.tone.split('').map(Number);MOUTH=Q.mouth;LU=Q.lu;BAND=Q.band;
+  TARGET_PY=YIN.map(function(y){return y.normalize('NFD').replace(/u\u0308/g,'v').replace(/[\u0300-\u036f]/g,'');});
+  /* 「ゆっくり」は単語ごとに録った声（0.6倍）を、間を置いてつなぐ。[始まりの字, 終わりの字の次] */
+  var at=0;WORDS=Q.words.map(function(n){at+=n;return[at-n,at];});WORD_CLIPS=WORDS.map(function(_,i){return 'q'+Q.n+'_w0'+i;});
+  wins=[];$('tower').innerHTML='';
+  FLOORS.forEach(function(words,f){
+    var b=document.createElement('button');b.className='floor';b.setAttribute('aria-label',(f+1)+'段目だけ聴く');
+    Array.from(words).forEach(function(c){var w=document.createElement('span');w.className='win';w.lang='zh-CN';w.setAttribute('aria-hidden','true');var k=wins.length;w.innerHTML='<span class="han">'+c+'</span><span class="yin">'+YIN[k]+'</span><svg class="tone" viewBox="0 0 22 8">'+LINE[TONE[k]]+'</svg>';b.appendChild(w);wins.push(w);});
+    b.addEventListener('click',function(){if(phase!=='say'&&phase!=='after')return;hush();var t=++turn;b.classList.add('now');play(PARTS[f]).then(function(){b.classList.remove('now');if(t===turn&&phase==='say')ready();});});
+    $('tower').appendChild(b);
+  });
+  ['yes','no'].forEach(function(id){$(id).textContent=Q.pick[id][0];var s=document.createElement('small');s.lang='ja';s.textContent=Q.pick[id][1];$(id).appendChild(s);});
+  $('which').textContent='今日は、'+KAZU[k]+'目の一言';
+  [Q.main,Q.say.ask[2],Q.say.yes[2],Q.say.no[2]].concat(PARTS,WORD_CLIPS).forEach(fetchClip);
+}
 function paint(maybe){wins.forEach(function(w,i){w.classList.toggle('on',!!lit[i]);w.classList.toggle('maybe',!lit[i]&&!!(maybe&&maybe[i]));});}
 function peek(on){$('tower').classList.toggle('show',on);$('peek').setAttribute('aria-pressed',on);$('peek').textContent=on?'字を隠す':'字を見る';}
 
 /* 音 */
 /* 陸の声は一つのプレーヤーを使い回す。iPhone は、最初に押した時に鳴らしたプレーヤーでないと、あとから自動で鳴らせないため */
 var voice=new Audio(),urls={};
-function fetchClip(name){fetch('audio/'+name+'.mp3').then(function(r){if(r.ok)return r.blob();}).then(function(b){if(b)urls[name]=URL.createObjectURL(b);}).catch(function(){});}
+function fetchClip(name){if(urls[name]!==undefined)return;urls[name]='';fetch('audio/'+name+'.mp3').then(function(r){if(r.ok)return r.blob();}).then(function(b){if(b)urls[name]=URL.createObjectURL(b);}).catch(function(){});}
 function play(src){
   return new Promise(function(done){
     if(sound){var old=sound;sound=null;old.end();}
@@ -200,9 +207,9 @@ function wait(ms){return new Promise(function(r){setTimeout(r,ms);});}
 function setState(text,alert){$('state').textContent=text;$('state').classList.toggle('alert',!!alert);}
 /* 陸の返事：先に耳、言い終わってから字 */
 async function lu(name){
-  hush();var t=turn;room.classList.add('speaking');$('lineZh').textContent='……';$('lineJa').textContent='';
-  await play(name);if(t!==turn)return false;
-  room.classList.remove('speaking');$('lineZh').textContent=SAY[name][0];$('lineJa').textContent=SAY[name][1];return true;
+  var line=Q.say[name]||SAY[name];hush();var t=turn;room.classList.add('speaking');$('lineZh').textContent='……';$('lineJa').textContent='';
+  await play(line[2]||name);if(t!==turn)return false;
+  room.classList.remove('speaking');$('lineZh').textContent=line[0];$('lineJa').textContent=line[1];return true;
 }
 function ready(text){
   phase='say';mic.disabled=!Recognition;mic.textContent=lit.some(Boolean)?'暗い窓のある段を言う':'まねて言う';
@@ -214,7 +221,7 @@ async function playWords(t){
     var a=WORDS[i][0],b=WORDS[i][1];wins.forEach(function(w,k){w.classList.toggle('say',k>=a&&k<b);});
     await play(WORD_CLIPS[i]);if(t!==turn)return;
     wins.forEach(function(w){w.classList.remove('say');});
-    if(i<WORDS.length-1)await wait(b===7||b===16?450:40); /* 音の前後に余韻が約0.4秒あるので、間は短く */
+    if(i<WORDS.length-1)await wait(floorOf(b-1)!==floorOf(b)?600:300);
   }
 }
 async function model(name){
@@ -222,7 +229,7 @@ async function model(name){
   $('again').textContent=name==='main'?'止める':'もう一度聴く';$('slow').textContent=name==='main_slow'?'止める':'ゆっくり聴く';
   room.classList.add('speaking');$('lineZh').textContent='……';$('lineJa').textContent='';
   slowing=name==='main_slow';
-  if(slowing)await playWords(t);else await play(name);
+  if(slowing)await playWords(t);else await play(Q.main);
   if(t===turn){slowing=false;room.classList.remove('speaking');$('lineZh').textContent='';labels();ready();}
 }
 function labels(){$('again').textContent='もう一度聴く';$('slow').textContent='ゆっくり聴く';}
@@ -251,15 +258,7 @@ function judge(text,gaps){
   if(said&&text.indexOf(said)!==0){var w=match(text);m=m.map(function(x,i){return x||w[i];});}
   return m;
 }
-/* 口の形の一言。[お手本の字の番号, 聞こえた読み（声調なし）, 直し方]。日本語の音のまま言うと起こりやすい聞き違いだけ */
-var MOUTH=[
-  [14,/^(you|yi|wei)$/,'「雨」は、最初から「ゆ」の口で固定。「ぃゆぅ」と動かさない。「越」の出だしと同じ。'],
-  [16,/^(fang|feng)$/,'「反」は、舌の先を上の歯ぐきにつけて終わる。'],
-  [15,/^x/,'「声」は、舌の先を上へそらせて sh。平らだと x に聞こえる。'],
-  [5,/^x/,'「睡」は、舌の先を上へそらせて sh。平らだと x に聞こえる。'],
-  [21,/^j/,'「清」は、息を強く出す。弱いと j に聞こえる。'],
-  [9,/^d/,'「听」は、息を強く出す。弱いと d に聞こえる。']
-];
+/* 口の形の一言（MOUTH）は [お手本の字の番号, 聞こえた読み（声調なし）, 直し方]。日本語の音のまま言うと起こりやすい聞き違いだけ */
 /* gaps＝言ったのに別の字に聞こえた所。それに合う一言を一つだけ返す。三回言っても暗い時は、聞こえた字がはっきりしなくても出す */
 function mouth(gaps,dark,always){
   for(var n=0;n<gaps.length;n++){var g=gaps[n],h=sylls(g[1]),w=Array.from(g[0]);
@@ -268,6 +267,7 @@ function mouth(gaps,dark,always){
   return'';
 }
 function count(a){return a.filter(Boolean).length;}
+function floorOf(i){for(var f=0,n=0;f<FLOORS.length-1;f++){n+=FLOORS[f].length;if(i<n)return f;}return FLOORS.length-1;}
 /* onLive＝マイクが本当に開いた時に呼ぶ。途中で聞き取りが切れても（iPhone は間が空くと自分で終わる）、続きを聞き直してつなぐ */
 var QUIET=3200,MORE=8000,said='',opened=0,IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
 /* iOS 27 の Safari には、二回目からの聞き取りが何も返さなくなる不具合の報告がある（WebKit bug 321436）。だから一回の聞き取りを閉じずに、暗い窓を言い足せるようにする。onQuiet＝声が途切れた時に呼び、まだ聞くなら true を返す */
@@ -352,6 +352,7 @@ async function record(onText,onQuiet){
 
 /* 流れ */
 async function sit(){
+  room.scrollTop=0;
   $('entry').hidden=true;$('talk').hidden=false;$('leave').hidden=false;$('after').hidden=true;$('tower').hidden=false;$('subs').hidden=false;$('subs').classList.remove('ghost');$('pair').hidden=true;mic.hidden=false;
   room.classList.remove('warm');lit=Array.from(TARGET).map(function(){return false;});tries=0;myVoice=null;mine=[];traced=0;draw();peek(false);paint();
   turn++;var t=turn;phase='say';mic.textContent='まねて言う';mic.disabled=!Recognition;setState('');
@@ -377,7 +378,7 @@ async function repeat(){
   var r=await record(function(text){var m=judge(text);paint(m);return m.every(function(x,i){return x||lit[i];});},
     function(text){
       keep(text);var d=rest();if(enough(d)||count(lit)<TARGET.length*.4)return false;
-      added=true;dim();d.forEach(function(i){floors[i<7?0:i<16?1:2].classList.add('hint');});
+      added=true;dim();d.forEach(function(i){floors[floorOf(i)].classList.add('hint');});
       setState(heard+'まだ聞いている。明るい枠の段を、続けて言って。');return true;
     });
   dim();
@@ -394,40 +395,40 @@ async function repeat(){
   if(!dark.length||small)return finishLine(!dark.length?(tries===1&&!added?'ok_once':'ok_all'):'ok_sense');
   if(count(lit)<TARGET.length*.4){if(await lu('miss_many')){await wait(300);if(t===turn)model('main_slow');}return;}
   /* いちばん抜けの多い句を、もう一度聴かせる */
-  var miss=[0,0,0];dark.forEach(function(i){miss[i<7?0:i<16?1:2]++;});var f=miss.indexOf(Math.max.apply(null,miss));
-  if(!await lu(heard?'miss_heard':['miss_a','miss_b','miss_c'][f]))return;
+  var miss=FLOORS.map(function(){return 0;});dark.forEach(function(i){miss[floorOf(i)]++;});var f=miss.indexOf(Math.max.apply(null,miss));
+  if(!await lu(heard||FLOORS.length<2?'miss_heard':f===0?'miss_a':f===FLOORS.length-1?'miss_c':'miss_b'))return;
   await wait(250);if(t!==turn)return;
   var fl=document.querySelectorAll('.floor')[f];fl.classList.add('now');await play(PARTS[f]);fl.classList.remove('now');if(t===turn)ready(heard||tip?heard+tip+'段を押すと、もう一度聴ける。':'');
 }
 async function finishLine(name){
-  phase='rain';keepToday();try{localStorage.removeItem(HALF);}catch(e){}peek(true);room.classList.add('warm');$('subs').hidden=true;mic.disabled=true;
+  phase='ask';keepToday();try{localStorage.removeItem(HALF);}catch(e){}peek(true);room.classList.add('warm');$('subs').hidden=true;mic.disabled=true;
   if(!await lu(name))return;var t=turn;await wait(900);if(t!==turn)return;
-  if(!await lu('ask_rain'))return;askRain();
+  if(!await lu('ask'))return;askBack();
 }
-function askRain(text){phase='rain';$('pair').hidden=false;mic.hidden=IOS&&!OWN;mic.disabled=!Recognition;mic.textContent='声で答える';setState(text||(IOS&&!OWN?'':'声で答えても、押して答えてもいい。'));}
-async function rain(ans){
+function askBack(text){phase='ask';$('pair').hidden=false;mic.hidden=IOS&&!OWN;mic.disabled=!Recognition;mic.textContent='声で答える';setState(text||(IOS&&!OWN?'':'声で答えても、押して答えてもいい。'));}
+async function answer(ans){
   hush();turn++;phase='bye';$('pair').hidden=true;mic.hidden=true;setState('');
   if(!await lu(ans))return;var t=turn;await wait(1100);if(t!==turn)return;
   if(await lu('bye'))showAfter();
 }
-async function rainByVoice(){
+async function answerByVoice(){
   phase='rec2';$('pair').hidden=true;var r=await record(null);if(!r)return;$('subs').hidden=true;
-  if(!r.text){if(TROUBLE[r.why]){askRain(TROUBLE[r.why]);return;}if(await lu('no_voice'))askRain();return;}
-  if(/没|不/.test(r.text))rain('rain_no');else if(/下|雨|嗯|对|是|有|在/.test(r.text))rain('rain_yes');
-  else askRain('「'+r.text+'」と聞こえた。もう一度言うか、押して答えて。');
+  if(!r.text){if(TROUBLE[r.why]){askBack(TROUBLE[r.why]);return;}if(await lu('no_voice'))askBack();return;}
+  var h=r.text+' '+sylls(r.text).map(function(x){return x.p||'';}).join(' '),a=Q.hear.filter(function(x){return x[1].test(h);})[0];
+  if(a)answer(a[0]);
+  else askBack('「'+r.text+'」と聞こえた。もう一度言うか、押して答えて。');
 }
 /* 声の高さ（声調）：聞き取れた字ごとに、自分の声の高さを陸のゆっくりの声と重ねる。点数はつけない */
-var LU=/*LU*/[[0.2,-0.3,-0.8,-1,-1.2,-1.3,-1.4],[-1,-0.2,0.8,1.7,2.7,3.4,4],[0,0,-0.1,-0.1,-0.2,-0.4,-0.6],[-1.1,0.5,-0.9,-1.3,-0.6,0.5,0.6],[2,0.7,-1.1,-2.7,-3.3,-4.1,-4.2],[5.7,5.5,5.2,4.9,4.6,4.2,3.8],[1.6,-0.2,-1,-1.6,-1.9,-2.2,-1.7],[4.5,4.7,4.9,5.1,5.1,4.5,3.7],[4.2,0.3,-1.4,-2.6,-3.2,-3.7,-3.1],[7.8,7.7,7.5,7.5,7.5,7.3,7],[5.7,3.4,1.3,0.3,-0.6,-1.1,-1.1],[5.9,6,6,5.9,5.6,5.3,4.8],[3.9,3.8,3.6,3,2,1,0],[-1.9,-2.3,-3.6,-4.2,-4.8,-3.9,-1.6],[0.1,0,-0.1,-0.2,-0.4,-0.5,-0.8],[3.5,3.1,3.1,3.1,3.4,3.2,3.2],[-2.7,-3.3,-3.6,-3.8,-3.9,-3.6,-3.3],[-2.1,-1.3,-0.4,0.1,0.7,1.6,2.3],[5.7,5.9,6.1,6,5.7,5,3.7],[0.6,-0.7,-1,-1.1,-0.7,0,0.3],[0.7,0,-1.6,-3,-3.5,-3.8,-2.4],[5.4,5.3,5.2,5,4.8,4.4,3.8],[-4.8,-5.2,-5.4,-5.5,-5.5,-5.6,-5.5],null]/*LU*/;
-/* 正しい文を読んだいろいろな声（機械で作った16人と陸）の、字ごとの幅（10〜90%）。同じ字でも、これくらいは人で変わる */
-var BAND=/*BAND*/[[[-2.2,1.5],[-2.5,1.2],[-2.5,1.1],[-2.5,1],[-2.7,0.9],[-2.6,1.9],[-2.7,2.2]],[[-2,5],[-0.2,4.8],[-0.1,5.4],[0.3,6.7],[-1.7,7],[-3.4,7.4],[-4.3,6.2]],[[-2.8,4.9],[-2.9,4.9],[-3,3.7],[-2.9,2.2],[-2.9,1.8],[-2.8,2.4],[-3.6,3.5]],[[-3.1,6.3],[-2.6,7.9],[-2.8,8.3],[-2.1,7.6],[-1.2,6.7],[-1.3,6],[-1.8,6]],[[-4.1,4.3],[-4.7,4.7],[-5.2,2.2],[-5.4,0.2],[-5.5,0],[-4.6,0.1],[-5.3,-0.5]],[[-1.9,6],[-2.2,5.5],[-2.5,5.2],[-2.5,4.9],[-2.8,4.6],[-3.3,4.2],[-3.9,3.8]],[[-2.8,2.8],[-3.9,1.5],[-4.8,0.2],[-5.5,-0.6],[-5.5,-1.4],[-5.4,-2.2],[-6.1,-1.8]],[[0,5.2],[0.9,5],[1.1,6.3],[1.3,7.6],[1.6,8],[2,8],[1.9,6]],[[-0.1,5.4],[-0.1,4.6],[-1.2,4.9],[-2.1,4.3],[-2.2,3.4],[-2.4,2.3],[-3,5]],[[3,7.5],[3.6,7.4],[4.2,7.3],[4.3,7.4],[4.2,7.5],[4,7.3],[3.5,7]],[[4.5,6.6],[3.5,6.5],[1.7,6.1],[0.9,6],[0.6,6.2],[0.4,7.7],[0.3,7.3]],[[4.9,7.3],[5.2,7.2],[5,7.2],[4.8,6.7],[4.2,6.2],[3.8,5.8],[3.5,5.8]],[[2.6,5.1],[2.1,5.1],[2.1,4.6],[1.8,5.2],[1.6,5.2],[1,4.7],[0.2,4.1]],[[-1.5,4.1],[-1.6,3.2],[-2.2,3.1],[-3.2,2.2],[-4.1,0.9],[-5,0.2],[-6.7,-1]],[[-7.7,-1.1],[-8,-1.7],[-9.1,-1.9],[-9.6,-1.9],[-9.6,-1.9],[-9.3,-1.9],[-8.7,-1.5]],[[-0.1,4.6],[0.4,4.7],[0.8,4.8],[1.3,4.8],[1.8,4.9],[1.9,4.8],[1.4,4.9]],[[-7.2,2.2],[-7.3,1],[-7.4,1.5],[-7.4,1.6],[-7.4,1.3],[-7.5,1.1],[-7.5,0.8]],[[-5.3,0.5],[-6.5,0.7],[-5.8,1.2],[-4.3,2.8],[-1.8,3.8],[0.1,6.5],[1,7.5]],[[2.6,8.8],[3,9],[3,8.6],[1.9,7.8],[1.2,6.9],[0.6,5.7],[-0.3,5]],[[-4.5,2],[-4.6,1.4],[-4.6,1.2],[-4.6,1.8],[-4.2,2.3],[-2,2.5],[-1.3,2.4]],[[-1,3],[-1.1,2.8],[-2.6,2.7],[-2.9,1.6],[-3.2,0.7],[-3.8,0.2],[-5.6,3.2]],[[0.3,5.6],[-0.2,6],[-0.4,6.7],[0.1,7.4],[0.4,7.3],[-0.1,7.5],[-2.4,7.1]],[[-7,2.2],[-7.3,-0.5],[-8.4,-3.6],[-8.8,-3.5],[-9.2,-3.6],[-8.6,-4.7],[-8.6,-4.7]],[[-7.9,4.4],[-7.2,4.6],[-6.9,4.8],[-6.8,4.9],[-6.7,5.1],[-6.6,5.2],[-6.3,5.5]]]/*BAND*/;
+/* LU＝陸の線。BAND＝正しい文を読んだいろいろな声（機械で作った16人と陸）の、字ごとの幅（10〜90%）。同じ字でも、これくらいは人で変わる */
 var mine=[],traced=0;
-function floorOf(i){return i<7?0:i<16?1:2;}
 function middle(a){a=a.slice().sort(function(x,y){return x-y;});return a.length?a[a.length>>1]:0;}
-/* 耳は声調の違う字を書き分ける（「听」を三声で言うと「挺」と書く）。読みが同じで声調だけ違う字に聞こえた時、その字と声調を返す。軽声の字は見ない。三声は、後ろも三声なら二声でもよい */
+/* 字の本来の声調（印のないものは軽声） */
+function own(y){var m=y.normalize('NFD').match(/[\u0304\u0301\u030c\u0300]/);return m?'\u0304\u0301\u030c\u0300'.indexOf(m[0])+1:5;}
+/* 耳は声調の違う字を書き分ける（「听」を三声で言うと「挺」と書く）。読みが同じで声調だけ違う字に聞こえた時、その字と声調を返す。軽声の字は見ない。続く三声の前の字と「一」は、本来の声調でも変わった声調でもよい */
 function otherTone(i,c){
-  if(TONE[i]===5||!c||c===TARGET[i]||!window.pinyinPro)return null;
+  if(TONE[i]===5||!c||c===TARGET[i]||(Q.skip&&Q.skip[i]===c)||!window.pinyinPro)return null;
   try{
-    var good=[TONE[i],/[ǎěǐǒǔǚ]/.test(YIN[i])?3:TONE[i]],P=window.pinyinPro.pinyin(c,{toneType:'num',type:'array',multiple:true,v:true}).filter(function(x){return x.slice(0,-1)===TARGET_PY[i];}),t=P.map(function(x){return +x.slice(-1);});
+    var good=[TONE[i],own(YIN[i])],P=window.pinyinPro.pinyin(c,{toneType:'num',type:'array',multiple:true,v:true}).filter(function(x){return x.slice(0,-1)===TARGET_PY[i];}),t=P.map(function(x){return +x.slice(-1);});
     if(!t.length||t.some(function(x){return !x||x===5||good.indexOf(x)>=0;}))return null;
     return{c:c,t:t[0]};
   }catch(e){return null;}
@@ -436,7 +437,7 @@ async function trace(text){
   var h=window.Mimi&&Mimi.heard,wavOf=last;if(!h||!wavOf){note('声の線：録音がない');return;}
   var cs=h.chars.filter(function(c){return /^[\u3400-\u9fff]$/.test(c[0]);});if(cs.map(function(c){return c[0];}).join('')!==text.replace(/[^\u3400-\u9fff]/g,'')){note('声の線：字がそろわない');return;}
   var at=[],ok=match(text,null,at),hits=[];ok.forEach(function(x,i){if(x&&at[i]!==undefined)hits.push([i,cs[at[i]][1]]);});if(hits.length<2){note('声の線：合う字が少ない');return;}
-  var my=mine;traced++;var got=await Mimi.koe(h.id,hits);if(my!==mine)return;traced--;
+  var my=mine;traced++;var got=await Mimi.koe(h.id,hits,Q.n);if(my!==mine)return;traced--;
   if(got)Object.keys(got).forEach(function(i){mine[i]={v:got[i].v,a:got[i].a,b:got[i].b,w:wavOf,x:otherTone(+i,cs[at[i]][0])};});
   if(phase==='after')draw();
 }
@@ -467,15 +468,21 @@ async function cut(w,a,b){
 }
 function showAfter(){
   phase='after';$('leave').hidden=true;$('after').hidden=false;$('subs').hidden=true;mic.hidden=true;$('pair').hidden=true;setState('段を押すと、その句だけ聴ける。');
-  $('fullZh').textContent=FULL.zh;$('fullPy').textContent=FULL.py;$('fullJa').textContent=FULL.ja;$('compare').hidden=!myVoice;draw();
+  $('fullZh').textContent=Q.zh;$('fullPy').textContent=Q.py;$('fullJa').textContent=Q.ja;$('uses').innerHTML=Q.use.map(function(u){return '<div class="use"><span lang="zh-CN">'+u[0]+'</span>　'+u[1]+'</div>';}).join('');past();$('compare').hidden=!myVoice;draw();
   var left=[];lit.forEach(function(x,i){if(!x)left.push(i);});var hint=mouth([],left,true);$('left').hidden=!left.length;$('left').textContent=left.length?'暗いままの窓は、次に来た時の楽しみに。'+hint:'';
   var d=new Date(),y=d.getFullYear(),m=d.getMonth(),n=new Date(y,m+1,0).getDate(),on=0;$('days').innerHTML='';
   for(var i=1;i<=n;i++){var s=document.createElement('span'),k=new Date(y,m,i).toLocaleDateString('sv-SE');s.className='day'+(log[k]?' on':'');s.title=i+'日';if(log[k])on++;$('days').appendChild(s);}
   $('monthText').textContent=(m+1)+'月に灯った窓　'+on+'つ';
 }
+/* 灯したことのある、ほかの一言。押すと、その一言をもう一度言える */
+function past(){
+  var n=Math.min(MONDAI.length,daysBefore()+1),box=$('pastList');box.innerHTML='';
+  MONDAI.slice(0,n).forEach(function(m,k){if(m===Q)return;var b=document.createElement('button');b.lang='zh-CN';b.textContent=m.zh;b.addEventListener('click',function(){openWord(k);sit();});box.appendChild(b);});
+  $('past').hidden=!box.children.length;
+}
 async function compare(){
   if($('compare').textContent==='止める'){turn++;hush();$('compare').textContent='陸と自分の声を、続けて聴く';return;}
-  var t=++turn;$('compare').textContent='止める';await play('main');if(t===turn)await wait(350);
+  var t=++turn;$('compare').textContent='止める';await play(Q.main);if(t===turn)await wait(350);
   if(t===turn){var u=URL.createObjectURL(myVoice);await play(u);URL.revokeObjectURL(u);}
   if(t===turn)$('compare').textContent='陸と自分の声を、続けて聴く';
 }
@@ -483,8 +490,8 @@ async function leave(){
   if(ear)ear.drop();hush();turn++;phase='bye';mic.hidden=true;$('subs').hidden=true;$('pair').hidden=true;$('leave').hidden=true;setState('');
   if(await lu('leave')){$('entry').hidden=false;$('talk').hidden=true;phase='entry';mic.classList.remove('rec');}
 }
-$('sit').addEventListener('click',sit);$('redo').addEventListener('click',sit);$('leave').addEventListener('click',leave);$('compare').addEventListener('click',compare);
-function press(){if(ear&&(phase==='rec'||phase==='rec2')){ear.stop();return;}if(ear)ear.drop();if(phase==='say')repeat();else if(phase==='rain')rainByVoice();}
+$('sit').addEventListener('click',function(){if(opened_on!==today())openWord(tonight());sit();});$('redo').addEventListener('click',sit);$('leave').addEventListener('click',leave);$('compare').addEventListener('click',compare);
+function press(){if(ear&&(phase==='rec'||phase==='rec2')){ear.stop();return;}if(ear)ear.drop();if(phase==='say')repeat();else if(phase==='ask')answerByVoice();}
 /* iPhone は、二度押しや拡大のあと click を送らないことがあるので、指を離した時に受け取る。指がずれた時（スクロール）は押したことにしない */
 var touchAt=null;
 mic.addEventListener('touchstart',function(e){var p=e.changedTouches[0];touchAt=e.touches.length===1?[p.clientX,p.clientY]:null;},{passive:true});
@@ -493,14 +500,15 @@ mic.addEventListener('touchend',function(e){var p=e.changedTouches[0],a=touchAt;
 mic.addEventListener('click',press);
 ['again','slow'].forEach(function(id){$(id).addEventListener('click',function(){
   var name=id==='again'?'main':'main_slow';if(phase!=='say')return;
-  if((sound&&sound.name===name)||(slowing&&name==='main_slow')){turn++;hush();$('lineZh').textContent='';labels();ready();return;}model(name);});});
+  if((name==='main'&&sound&&sound.name===Q.main)||(slowing&&name==='main_slow')){turn++;hush();$('lineZh').textContent='';labels();ready();return;}model(name);});});
 $('peek').addEventListener('click',function(){peek($('peek').getAttribute('aria-pressed')!=='true');});
-$('yes').addEventListener('click',function(){rain('rain_yes');});$('no').addEventListener('click',function(){rain('rain_no');});
+$('yes').addEventListener('click',function(){answer('yes');});$('no').addEventListener('click',function(){answer('no');});
 /* ページを離れたら、マイクも声も必ず止める */
 function release(){if(ear)ear.drop();closeMic();hush();}
 window.addEventListener('pagehide',release);window.addEventListener('beforeunload',release);
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&ear){ear.drop();turn++;paint();if(phase==='rec'){mic.classList.remove('rec');$('subs').classList.remove('ghost');ready();}else if(phase==='rec2'){mic.classList.remove('rec');$('subs').hidden=true;askRain();}}});
-Object.keys(SAY).concat(['main'],PARTS,WORD_CLIPS).forEach(fetchClip);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&ear){ear.drop();turn++;paint();if(phase==='rec'){mic.classList.remove('rec');$('subs').classList.remove('ghost');ready();}else if(phase==='rec2'){mic.classList.remove('rec');$('subs').hidden=true;askBack();}}});
+if(!window.MONDAI){$('sit').disabled=true;$('sit').textContent='読み込めなかった';$('which').textContent='通信を確かめて、このページを開き直してほしい。';return;}
+openWord(tonight());Object.keys(SAY).forEach(fetchClip);
 if(OWN)(function(){
   var go=$('sit'),sc=document.createElement('script');go.disabled=true;go.textContent='聞き取りの準備……';
   var memo=document.createElement('p');memo.style.margin='12px 0 0';memo.textContent='声はこの端末の中だけで聞き取り、外へは送らない。はじめて開く時だけ約41MBを読み込む（Wi-Fi がおすすめ）。';go.after(memo);
