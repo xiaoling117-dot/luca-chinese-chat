@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>となりで、一言｜陸</title>
+<meta name="description" content="陸が言った中国語を、まねて言う。言えた字の窓に、灯りがつく。一晩に一言。">
+<meta property="og:type" content="website"><meta property="og:site_name" content="陸（Luca）"><meta property="og:url" content="https://xiaoling117-dot.github.io/luca-chinese-chat/fukusho/?mimi">
+<meta property="og:title" content="となりで、一言｜陸と、一晩に一言の中国語">
+<meta property="og:description" content="陸が言った中国語を、まねて言う。言えた字の窓に、灯りがつく。">
+<meta property="og:image" content="https://xiaoling117-dot.github.io/luca-chinese-chat/fukusho/card.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="夜の部屋の陸と、灯りのついた窓に並ぶ中国語の一言">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/svg+xml" href="../assets/images/favicon.svg">
 <style>
   :root{--night:#0b0920;--off:#1d1839;--edge:#3b3468;--lit:#ffd79a;--lit-ink:#33200a;--voice:#b9a7ff;--text:#efeaff;--sub:#aaa1cf;
@@ -75,6 +81,7 @@
   .day{height:12px;border-radius:2px;background:var(--off);border:1px solid var(--edge)}.day.on{background:var(--lit);border-color:#ffe8c4;box-shadow:0 0 7px rgba(255,205,130,.5)}
   .entry{margin:auto 0 18px;text-align:center}.entry p{margin:0 0 14px;font-size:13.5px;line-height:1.75;color:var(--sub)}
   .entry .which{margin:0 0 4px;color:var(--lit);font-size:13px;letter-spacing:.08em}
+  .entry .open{margin:12px 0 0;white-space:pre-line;font-size:12.5px;line-height:1.7}.entry .open.now{color:#ffc49a}
   .past{margin-top:14px}.past p{margin:0 0 6px;font-size:12px;color:var(--sub)}
   .past button{display:block;width:100%;min-height:44px;margin-top:6px;padding:8px 14px;border-radius:12px;border:1px solid var(--edge);background:rgba(29,24,57,.75);font-size:14.5px;line-height:1.5;text-align:left}.past button:hover{border-color:var(--voice)}
   .entry h1{margin:0 0 6px;font-size:22px;letter-spacing:.06em}
@@ -91,6 +98,7 @@
     <p class="which" id="which"></p>
     <p>陸が言ったことを、まねて言う。<br>言えた字の窓に、灯りがつく。</p>
     <button class="main" id="sit">となりに座る</button>
+    <p class="open" id="open"></p>
   </section>
 
   <section id="talk" hidden>
@@ -120,7 +128,7 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.js" integrity="sha384-Mh/hPt6f6/FyxC9q47MC2CWfdGJGX0kxu06eJ5ApIsK7IccBAQZXUQCnOdqeAmY3" crossorigin="anonymous"></script>
-<script src="mondai.js?v=20261231a"></script>
+<script src="mondai.js?v=20261231b"></script>
 <script>
 (function(){
 'use strict';
@@ -150,7 +158,7 @@ var Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 /* ?mimi を付けると、ブラウザの聞き取りの代わりに、ページの中で動く聞き取り（mimi.js）を使う */
 var OWN=/[?&]mimi/.test(location.search);
 /* 部品（mimi.js・mimi-worker.js・koe.js・mondai.js）を直したら、ここと、上の mondai.js?v= の二つを変える。端末に残った古い部品と混ざらないようにするため */
-var EDITION='20261231a';
+var EDITION='20261231b';
 var slowing=false,lit=[],tries=0,phase='entry',turn=0,sound=null,ear=null,myVoice=null;
 
 /* 記録（公開中のアプリの保存とは別の名前） */
@@ -163,17 +171,31 @@ var HALF=KEY+'_tochu';
 function keepHalf(){try{if(lit.some(Boolean)&&!lit.every(Boolean))localStorage.setItem(HALF,JSON.stringify({day:today(),n:Q.n,lit:lit.map(Number).join('')}));else localStorage.removeItem(HALF);}catch(e){}}
 function loadHalf(){try{var h=JSON.parse(localStorage.getItem(HALF));return h&&h.day===today()&&(h.n||1)===Q.n&&h.lit.length===TARGET.length&&/1/.test(h.lit)?h.lit.split('').map(function(x){return x==='1';}):null;}catch(e){return null;}}
 
-/* 灯した日の数だけ、次の一言へ進む。八つ終わったら、また一つ目から。その日のうちは同じ一言。?q=3 のように番号でも開ける */
-var KAZU=['一つ','二つ','三つ','四つ','五つ','六つ','七つ','八つ'];
-function daysBefore(){return Object.keys(log).filter(function(k){return k!==today();}).length;}
-function tonight(){var m=location.search.match(/[?&]q=([1-8])(?!\d)/);return m?m[1]-1:daysBefore()%MONDAI.length;}
+/* 一晩に一つずつ、mondai.js の並びの順に、まだ灯していない一言へ進む。その日のうちは同じ一言。八つ終わったら、また初めから。?q=3 のように、並びの番号でも開ける
+   done＝今回のひと回りで灯した一言、seen＝これまでに灯した一言（どちらも Q.n）、day・n＝最後に進んだ日と、その日の一言 */
+var KAZU=['一つ','二つ','三つ','四つ','五つ','六つ','七つ','八つ'],JUN=KEY+'_jun',jun=null;
+try{jun=JSON.parse(localStorage.getItem(JUN));}catch(e){}
+if(!jun||!jun.done||!jun.seen){ /* 並べ替える前の記録（日ごとの回数だけ）：灯した日の数だけ、番号の順に進んでいた */
+  var old=Object.keys(log).sort().map(function(d,i){return{d:d,n:i%8+1};}),end=old[old.length-1];
+  jun={done:old.length%8?old.slice(-(old.length%8)).map(function(x){return x.n;}):end&&end.d===today()?old.slice(-8).map(function(x){return x.n;}):[],seen:old.slice(0,8).map(function(x){return x.n;}),day:end?end.d:'',n:end?end.n:0};
+}
+function find(n){for(var k=0;k<MONDAI.length;k++)if(MONDAI[k].n===n)return k;return 0;}
+function tonight(){
+  var m=location.search.match(/[?&]q=([1-8])(?!\d)/);if(m)return m[1]-1;if(jun.day===today()&&jun.n)return find(jun.n);
+  for(var k=0;k<MONDAI.length;k++)if(jun.done.indexOf(MONDAI[k].n)<0)return k;
+  jun.done=[];return 0;
+}
+function step(){
+  if(jun.day!==today()){if(jun.done.length>=MONDAI.length)jun.done=[];jun.day=today();jun.n=Q.n;}
+  if(jun.done.indexOf(Q.n)<0)jun.done.push(Q.n);if(jun.seen.indexOf(Q.n)<0)jun.seen.push(Q.n);try{localStorage.setItem(JUN,JSON.stringify(jun));}catch(e){}
+}
 /* 窓 */
 var wins=[],opened_on='';
 function openWord(k){
   opened_on=today();Q=MONDAI[k];FLOORS=Q.floors;PARTS=Q.parts;TARGET=FLOORS.join('');YIN=Q.yin.split(' ');TONE=Q.tone.split('').map(Number);MOUTH=Q.mouth;LU=Q.lu;BAND=Q.band;
   TARGET_PY=YIN.map(function(y){return y.normalize('NFD').replace(/u\u0308/g,'v').replace(/[\u0300-\u036f]/g,'');});
   /* 「ゆっくり」は単語ごとに録った声（0.6倍）を、間を置いてつなぐ。[始まりの字, 終わりの字の次] */
-  var at=0;WORDS=Q.words.map(function(n){at+=n;return[at-n,at];});WORD_CLIPS=WORDS.map(function(_,i){return 'q'+Q.n+'_w0'+i;});
+  var sum=0;WORDS=Q.words.map(function(n){sum+=n;return[sum-n,sum];});WORD_CLIPS=WORDS.map(function(_,i){return 'q'+Q.n+'_w0'+i;});
   wins=[];$('tower').innerHTML='';
   FLOORS.forEach(function(words,f){
     var b=document.createElement('button');b.className='floor';b.setAttribute('aria-label',(f+1)+'段目だけ聴く');
@@ -182,7 +204,7 @@ function openWord(k){
     $('tower').appendChild(b);
   });
   ['yes','no'].forEach(function(id){$(id).textContent=Q.pick[id][0];var s=document.createElement('small');s.lang='ja';s.textContent=Q.pick[id][1];$(id).appendChild(s);});
-  $('which').textContent='今日は、'+KAZU[k]+'目の一言';
+  var at=jun.done.indexOf(Q.n);$('which').textContent='今日は、'+KAZU[Math.min(7,at<0?jun.done.length:at)]+'目の一言';
   [Q.main,Q.say.ask[2],Q.say.yes[2],Q.say.no[2]].concat(PARTS,WORD_CLIPS).forEach(fetchClip);
 }
 function paint(maybe){wins.forEach(function(w,i){w.classList.toggle('on',!!lit[i]);w.classList.toggle('maybe',!lit[i]&&!!(maybe&&maybe[i]));});}
@@ -401,7 +423,7 @@ async function repeat(){
   var fl=document.querySelectorAll('.floor')[f];fl.classList.add('now');await play(PARTS[f]);fl.classList.remove('now');if(t===turn)ready(heard||tip?heard+tip+'段を押すと、もう一度聴ける。':'');
 }
 async function finishLine(name){
-  phase='ask';keepToday();try{localStorage.removeItem(HALF);}catch(e){}peek(true);room.classList.add('warm');$('subs').hidden=true;mic.disabled=true;
+  phase='ask';keepToday();step();try{localStorage.removeItem(HALF);}catch(e){}peek(true);room.classList.add('warm');$('subs').hidden=true;mic.disabled=true;
   if(!await lu(name))return;var t=turn;await wait(900);if(t!==turn)return;
   if(!await lu('ask'))return;askBack();
 }
@@ -476,8 +498,8 @@ function showAfter(){
 }
 /* 灯したことのある、ほかの一言。押すと、その一言をもう一度言える */
 function past(){
-  var n=Math.min(MONDAI.length,daysBefore()+1),box=$('pastList');box.innerHTML='';
-  MONDAI.slice(0,n).forEach(function(m,k){if(m===Q)return;var b=document.createElement('button');b.lang='zh-CN';b.textContent=m.zh;b.addEventListener('click',function(){openWord(k);sit();});box.appendChild(b);});
+  var box=$('pastList');box.innerHTML='';
+  MONDAI.forEach(function(m,k){if(m===Q||jun.seen.indexOf(m.n)<0)return;var b=document.createElement('button');b.lang='zh-CN';b.textContent=m.zh;b.addEventListener('click',function(){openWord(k);sit();});box.appendChild(b);});
   $('past').hidden=!box.children.length;
 }
 async function compare(){
@@ -508,6 +530,9 @@ function release(){if(ear)ear.drop();closeMic();hush();}
 window.addEventListener('pagehide',release);window.addEventListener('beforeunload',release);
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&ear){ear.drop();turn++;paint();if(phase==='rec'){mic.classList.remove('rec');$('subs').classList.remove('ghost');ready();}else if(phase==='rec2'){mic.classList.remove('rec');$('subs').hidden=true;askBack();}}});
 if(!window.MONDAI){$('sit').disabled=true;$('sit').textContent='読み込めなかった';$('which').textContent='通信を確かめて、このページを開き直してほしい。';return;}
+/* X などのアプリの中の画面では、マイクが使えないことがある */
+var INAPP=/Twitter|Instagram|FBAN|FBAV|Line\/|MicroMessenger/.test(navigator.userAgent);
+$('open').textContent=INAPP?'アプリの中の画面では、マイクが使えないことがある。\nSafari か Chrome で開いてほしい。':'うまく動かない時は、Safari か Chrome で開いてほしい。';$('open').classList.toggle('now',INAPP);
 openWord(tonight());Object.keys(SAY).forEach(fetchClip);
 if(OWN)(function(){
   var go=$('sit'),sc=document.createElement('script');go.disabled=true;go.textContent='聞き取りの準備……';
